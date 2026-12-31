@@ -9,6 +9,9 @@ enum DuoWidgetKind {
     case todaySmall
     case todayMonth
     case nextWeek
+    case timetable
+    case timetableTitles
+    case weekCalendar
 }
 
 /// ウィジェット 1 つを画面に出す
@@ -21,11 +24,15 @@ struct DuoWidgetView: View {
 
     var body: some View {
         let root = makeRoot()
-        let background: UIColor = (root.backgroundColor ?? WK.BG).ui(scheme == .dark)
+        let isDark = scheme == .dark
+        let background: UIColor = (root.backgroundColor ?? WK.BG).ui(isDark)
+        // 背景は 1 色か、上から下へ色を変えて塗る
+        let top: UIColor = root.backgroundGradient.first?.ui(isDark) ?? background
+        let bottom: UIColor = root.backgroundGradient.last?.ui(isDark) ?? background
         ListWidgetView(root: root)
             .widgetURL(root.url)
             .containerBackground(for: .widget) {
-                Color(uiColor: background)
+                LinearGradient(colors: [Color(uiColor: top), Color(uiColor: bottom)], startPoint: .top, endPoint: .bottom)
             }
     }
 
@@ -41,6 +48,12 @@ struct DuoWidgetView: View {
             return TodayBuilder(env: env, wide: true).build()
         case .nextWeek:
             return NextWeekBuilder(env: env).build()
+        case .timetable:
+            return TimetableBuilder(env: env, wrap: false).build()
+        case .timetableTitles:
+            return TimetableBuilder(env: env, wrap: true).build()
+        case .weekCalendar:
+            return WeekCalendarBuilder(env: env, options: WeekCalendarBuilder.Options()).build()
         }
     }
 }
@@ -83,13 +96,67 @@ struct NextWeekWidget: Widget {
     }
 }
 
+struct TimetableWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DuoTimetable", provider: DuoProvider()) { entry in
+            DuoWidgetView(entry: entry, kind: .timetable)
+        }
+        .configurationDisplayName("今日の時間割")
+        .description("今日の予定を1件1行で並べます。色のカプセルの長さが、予定の長さです。")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+struct TimetableTitlesWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DuoTimetableTitles", provider: DuoProvider()) { entry in
+            DuoWidgetView(entry: entry, kind: .timetableTitles)
+        }
+        .configurationDisplayName("今日の時間割・件名表示")
+        .description("今日の時間割で、長い予定名を余白がある間は折り返して全部出します。")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+struct WeekCalendarWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DuoWeekCalendar", provider: DuoProvider()) { entry in
+            DuoWidgetView(entry: entry, kind: .weekCalendar)
+        }
+        .configurationDisplayName("週カレンダー")
+        .description("今日から7日間の予定を、1日1列で出します。")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
 // MARK: - 一覧
 
-@main
-struct DuoCalendarWidgetBundle: WidgetBundle {
+/// 今日の予定まわりのウィジェット
+struct TodayWidgetGroup: WidgetBundle {
     var body: some Widget {
         TodaySmallWidget()
         TodayMonthWidget()
+        TimetableWidget()
+        TimetableTitlesWidget()
+    }
+}
+
+/// 何日かぶんを並べるウィジェット
+struct WeekWidgetGroup: WidgetBundle {
+    var body: some Widget {
         NextWeekWidget()
+        WeekCalendarWidget()
+    }
+}
+
+// 1 つの一覧に並べられる数には限りがあるので、まとまりごとに分けて入れ子にする
+@main
+struct DuoCalendarWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        TodayWidgetGroup().body
+        WeekWidgetGroup().body
     }
 }

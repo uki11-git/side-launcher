@@ -106,6 +106,8 @@ final class WNode: Identifiable {
     var spacing: Double = 0
     var padding: EdgeInsets = EdgeInsets()
     var backgroundColor: WColor? = nil
+    /// 背景を上から下へ色を変えて塗るときの色(いちばん外側だけで使う)
+    var backgroundGradient: [WColor] = []
     var cornerRadius: Double = 0
     /// 押したときに開く先
     var url: URL? = nil
