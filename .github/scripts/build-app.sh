@@ -1,9 +1,11 @@
 #!/bin/bash
 # 1つのアプリを署名なしでビルドして、<名前>.ipa にまとめる。
-# 使い方: アプリのフォルダで  build-app.sh <名前> [xcodegen]
+# 使い方: アプリのフォルダで  build-app.sh <名前> <xcodegen|-> [xcodebuild に足す設定...]
 set -uo pipefail
 app="$1"
-if [ "${2:-}" = "xcodegen" ]; then
+mode="${2:--}"
+shift; [ $# -gt 0 ] && shift
+if [ "$mode" = "xcodegen" ]; then
   xcodegen generate || exit 1
 fi
 xcodebuild \
@@ -16,6 +18,7 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
+  "$@" \
   build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|\*\* " || true
 if ! grep -q "BUILD SUCCEEDED" build.log; then
   echo "---- errors ($app) ----"
