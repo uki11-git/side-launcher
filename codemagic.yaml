@@ -1,0 +1,33 @@
+# Codemagic(GitHub とは別のクラウドビルド)用の設定。
+# GitHub の Mac が不足して順番待ちが続くため、こちらでも同じ3つのアプリをビルドできるようにする。
+# 無料枠は月250分。1回のビルドで3アプリまとめて数分の見込み。
+workflows:
+  build-all:
+    name: Build all apps (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Show Xcode version
+        script: xcodebuild -version
+      - name: Fetch submodules
+        script: git submodule update --init --recursive
+      - name: Install XcodeGen
+        script: which xcodegen || brew install xcodegen
+      - name: Build SideLauncher
+        script: cd apps/SideLauncher && ../../.github/scripts/build-app.sh SideLauncher xcodegen
+      - name: Build DuoCalendar
+        script: cd apps/DuoCalendar && ../../.github/scripts/build-app.sh DuoCalendar xcodegen
+      - name: Build Clip
+        script: cd apps/Clip && ../../.github/scripts/build-app.sh Clip
+    artifacts:
+      - apps/*/*.ipa
