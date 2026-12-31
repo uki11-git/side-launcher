@@ -14,8 +14,8 @@ body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSys
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 /* 画面の端まで使う(下のホームバーのあたりも余白にしない)。上と左右は、切り欠きなどをよける */
-/* iPhone Duo の右端(時計や電池が並ぶ列)には、ひとまず中身を置かない。この列の活用は実機の見え方を確かめてから決める */
-#app{position:fixed;left:0;top:0;right:env(safe-area-inset-right);bottom:0;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);display:flex;flex-direction:column;overflow:hidden;transition:padding-right .28s cubic-bezier(.2,.8,.2,1)}
+/* iPhone Duo の右端(時計や電池が並ぶ列)の幅(--sar)だけ、中身を左に寄せる。列の中身(#rail)は、このファイルの最後で作る */
+#app{position:fixed;left:0;top:0;right:var(--sar);bottom:0;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);display:flex;flex-direction:column;overflow:hidden;transition:padding-right .28s cubic-bezier(.2,.8,.2,1)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <script>
@@ -2690,6 +2690,68 @@ function start(saved) {
 }
 if (!inApp) window.claude?.hot?.snapshot(() => ({ demo, settings }));
 if (!inApp && window.claude?.hot?.ready) window.claude.hot.ready(start); else start(inApp ? null : window.claude?.hot?.data);
+</script>
+
+<!-- ===== iPhone Duo の右端の列 =====
+  右端に時計や電池が並ぶ列があるとき(閉じた状態・開いた横向き)は、その下の空いた所に
+  設定・表示の切り替え・今日・＋ を縦に並べる。列がないとき(開いた縦向きなど)は、今までどおり下の帯を使う。 -->
+<style>
+/* --sar: 右端の列の幅。--railtop: 列の上から、時計や電池の表示が終わる所まで(目安。実機に合わせて直す) */
+:root{--sar:env(safe-area-inset-right);--railtop:168px}
+#rail{display:none}
+body.rail #rail{display:flex;position:fixed;top:0;right:0;bottom:0;width:var(--sar);z-index:50;box-sizing:border-box;flex-direction:column;align-items:center;gap:10px;padding:var(--railtop) 0 max(18px,env(safe-area-inset-bottom));pointer-events:none;transition:opacity .2s}
+#rail>*{pointer-events:auto}
+#rail .railsp{flex:1;pointer-events:none}
+#rail .gear{margin:0;width:48px;height:48px;border-radius:24px;background:var(--chip)}
+#rail #dock{position:static;display:flex;flex-direction:column;align-items:center;gap:10px;width:auto;left:auto;right:auto;bottom:auto;transform:none!important;opacity:1!important}
+#rail #dock .seg{flex:none;flex-direction:column;width:54px;height:auto;margin:0;padding:3px;border-radius:27px}
+#rail #dock .seg button{flex:none;width:48px;height:42px;font-size:13px;border-radius:21px}
+#rail #dock .seg::before{top:3px;bottom:auto;left:3px;right:3px;width:auto;height:42px;border-radius:21px;transform:translateY(calc(var(--i,0)*100%))}
+#rail #dock .seg .chev{display:none}
+#rail #dock .todaybtn{height:40px;min-width:54px;max-width:none;border-radius:20px;margin:0;padding:0 8px;font-size:13px;opacity:1}
+#rail #dock #fab{width:52px;height:52px;border-radius:26px;font-size:28px;line-height:48px}
+#rail #menuClose,body.rail #menuBtn{display:none!important}
+/* 列に ＋ があるので、その日の予定の一覧の下の「この日に予定を追加」は出さない */
+body.rail .addwrap{display:none}
+/* 予定の入力や設定を開いている間は、列のボタンを押せないようにする */
+body.rail.railbusy #rail{opacity:.3}
+body.rail.railbusy #rail>*{pointer-events:none}
+</style>
+<div id="rail"><span class="railsp"></span></div>
+<script>
+(() => {
+  const app = document.getElementById("app"), rail = document.getElementById("rail");
+  const dock = document.getElementById("dock"), gear = document.getElementById("openSet");
+  if (!app || !rail || !dock || !gear) return;
+  // 元の場所に戻せるよう、目印を置いておく
+  const dockHome = document.createComment("dock"), gearHome = document.createComment("gear");
+  dock.before(dockHome);
+  gear.before(gearHome);
+  // 右端の列の幅を測るための、見えない箱
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-right:env(safe-area-inset-right)";
+  document.body.appendChild(probe);
+  // パソコンのブラウザで見た目を確かめるときは、アドレスの最後に ?rail=84 を付ける
+  const forced = (() => { const m = /[?&#]rail=(\d+)/.exec(location.href); return m ? Number(m[1]) : null; })();
+  let on = false;
+  function update() {
+    const inset = forced != null ? forced : (parseFloat(getComputedStyle(probe).paddingRight) || 0);
+    document.documentElement.style.setProperty("--sar", inset + "px");
+    const want = inset >= 60;
+    if (want === on) return;
+    on = want;
+    document.body.classList.toggle("rail", on);
+    if (on) { rail.insertBefore(gear, rail.firstChild); rail.appendChild(dock); }
+    else { gearHome.after(gear); dockHome.after(dock); }
+    try { if (typeof window.__nudge === "function") window.__nudge(); } catch (e) { /* 描き直せなくても続ける */ }
+  }
+  const busy = () => document.body.classList.toggle("railbusy", ["form", "set", "pick"].some(c => app.classList.contains(c)));
+  new MutationObserver(busy).observe(app, { attributes: true, attributeFilter: ["class"] });
+  busy();
+  addEventListener("resize", update);
+  addEventListener("orientationchange", () => setTimeout(update, 60));
+  update();
+})();
 </script>
 </body>
 </html>
