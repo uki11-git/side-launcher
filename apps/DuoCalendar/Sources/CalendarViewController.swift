@@ -284,42 +284,76 @@ final class CalendarViewController: UIViewController, WKNavigationDelegate, PHPi
         return event
     }
 
+    /// 繰り返しの予定を、どの範囲で変える・消すか(画面で選んだもの)
+    private enum Scope: String {
+        case one, future, all
+    }
+
+    /// 繰り返しの予定の、最初の回。見つからなければ nil
+    private func firstOccurrence(of event: EKEvent) -> EKEvent? {
+        guard let id = event.eventIdentifier else { return nil }
+        return store.event(withIdentifier: id)
+    }
+
     private func saveEvent(_ data: [String: Any]) throws {
         let key = (data["key"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let event = try key.map(cachedEvent) ?? EKEvent(eventStore: store)
+        let picked = try key.map(cachedEvent) ?? EKEvent(eventStore: store)
         guard let calendarId = data["cal"] as? String,
               let calendar = calendars.first(where: { $0.calendarIdentifier == calendarId }) else {
             throw AppError("カレンダーが見つかりません")
         }
         guard let start = number(data["s"]), let end = number(data["e"]) else { throw AppError("日時の指定が正しくありません") }
+        let newStart = Date(timeIntervalSince1970: start / 1000)
+        let newEnd = Date(timeIntervalSince1970: end / 1000)
 
         // 繰り返しの予定だったかは、書き換える前に見ておく
-        let wasRepeating = key != nil && event.hasRecurrenceRules
+        let wasRepeating = key != nil && picked.hasRecurrenceRules
+        // 範囲の指定がない繰り返しの予定は、いちばん影響の小さい「この予定のみ」として扱う
+        let scope: Scope = wasRepeating ? ((data["scope"] as? String).flatMap(Scope.init(rawValue:)) ?? .one) : .one
+
+        // 「すべての予定」のときは、最初の回を書き換える。日時は、選んだ回を動かした分だけ、同じようにずらす
+        var event = picked
+        var eventStart = newStart
+        if scope == .all, let first = firstOccurrence(of: picked), first.hasRecurrenceRules {
+            eventStart = first.startDate.addingTimeInterval(newStart.timeIntervalSince(picked.startDate))
+            event = first
+        }
+        let eventEnd = eventStart.addingTimeInterval(newEnd.timeIntervalSince(newStart))
 
         event.title = data["title"] as? String ?? ""
         event.isAllDay = truthy(data["allDay"])
-        event.startDate = Date(timeIntervalSince1970: start / 1000)
-        event.endDate = Date(timeIntervalSince1970: end / 1000)
+        event.startDate = eventStart
+        event.endDate = eventEnd
         event.location = data["place"] as? String ?? ""
         event.notes = data["memo"] as? String ?? ""
         if key == nil || event.calendar?.calendarIdentifier != calendar.calendarIdentifier {
             event.calendar = calendar
         }
 
-        // 「変更しない」(keep)のときは、繰り返しには触らない
-        if let rule = data["repeat"] as? [String: Any], let freq = rule["freq"] as? String, freq != "keep" {
+        // 「変更しない」(keep)のときは、繰り返しには触らない。
+        // 繰り返しの予定の1回分だけを変えるときも、繰り返しの決まりは変えない
+        if let rule = data["repeat"] as? [String: Any], let freq = rule["freq"] as? String, freq != "keep",
+           !(wasRepeating && scope == .one) {
             if key != nil { event.recurrenceRules = nil }
             if freq != "none" { event.addRecurrenceRule(try recurrenceRule(rule)) }
         }
 
-        // 画面の表示(「繰り返しの予定すべて」)に合わせ、繰り返しの予定はこの回以降をまとめて書き換える
-        try store.save(event, span: wasRepeating ? .futureEvents : .thisEvent, commit: true)
+        try store.save(event, span: wasRepeating && scope != .one ? .futureEvents : .thisEvent, commit: true)
     }
 
     private func removeEvent(_ data: [String: Any]) throws {
         guard let key = data["key"] as? String else { throw AppError("予定が見つかりません。画面を開き直してください") }
-        let event = try cachedEvent(key)
-        try store.remove(event, span: event.hasRecurrenceRules ? .futureEvents : .thisEvent, commit: true)
+        let picked = try cachedEvent(key)
+        let scope: Scope = picked.hasRecurrenceRules ? ((data["scope"] as? String).flatMap(Scope.init(rawValue:)) ?? .one) : .one
+        switch scope {
+        case .one:
+            try store.remove(picked, span: .thisEvent, commit: true)
+        case .future:
+            try store.remove(picked, span: .futureEvents, commit: true)
+        case .all:
+            // 最初の回から「これ以降すべて」を消すと、全部が消える
+            try store.remove(firstOccurrence(of: picked) ?? picked, span: .futureEvents, commit: true)
+        }
         cache[key] = nil
     }
 

@@ -789,7 +789,7 @@ function post(type, data, wait) {
 const appApi = {
   load: (from, to) => post("load", { from: +from, to: +to }),
   save: ev => post("save", ev),
-  remove: k => post("remove", { key: k }),
+  remove: (k, scope) => post("remove", { key: k, scope: scope || null }),
   saveSettings: () => post("settings", settings),
   setCalColor: (id, color) => post("calColor", { id, color }),
   // 背景の写真。選ぶのは iPhone の写真の一覧(選び終わるまで待つので、待ち時間は長め)。写真は Scriptable の中のファイルにしまう
@@ -1568,7 +1568,7 @@ function showDetail(k) {
   const when = e.span ? `${day(e.sd)} 〜 ${day(e.ed)}` : day(e.sd);
   const time = e.allDay ? "終日" : e.span ? `${hm(e.from)} から ${hm(hoursOf(e.e))} まで` : `${hm(e.from)} 〜 ${hm(hoursOf(e.e))}`;
   const btns = e.writable
-    ? `<button class="edit" data-edit="${esc(e.key)}">${e.rep ? "編集(繰り返しの予定すべて)" : "編集"}</button><button data-del="${esc(e.key)}">${e.rep ? "繰り返しの予定を削除" : "この予定を削除"}</button>`
+    ? `<button class="edit" data-edit="${esc(e.key)}">編集</button><button data-del="${esc(e.key)}"${e.rep ? " data-rep=\"1\"" : ""}>${e.rep ? "削除(範囲を選ぶ)" : "この予定を削除"}</button>`
     : `<div class="dnote">このカレンダーの予定は、ここからは変更できません。</div>`;
   $("detail").innerHTML = `<button class="back" id="back">‹ 一覧に戻る</button>
     <div class="dtitle" style="--c:${e.color}"><i></i><b>${esc(e.title)}</b></div>
@@ -1756,19 +1756,40 @@ async function saveForm() {
   // 繰り返しを触っていなければ、iPhone 側の決まりには手をつけない(推し量った決まりで上書きしないため)
   // (日付だけ変えたときも「触っていない」と見るため、開いたときの日付でまとめ直して比べる)
   if (editing && !editing.repeat && JSON.stringify(repeatFromForm(editing.sd)) === repeat0) repeat = { freq: "keep" };
+  // 繰り返しの予定を書き換えるときは、どの範囲かを選んでもらう
+  let scope = null;
+  if (inApp && editing && editing.rep) {
+    scope = await askScope("save", repeat.freq === "keep");
+    if (!scope) return;
+  }
   $("save").disabled = true;
   try {
     // 選んだカレンダーを、次に追加するときの最初の選択にする
     if (settings.lastCal !== formCal) { settings.lastCal = formCal; api.saveSettings().catch(() => {}); }
-    await api.save({ key: editing ? editing.key : null, title, s: +s, e: +e, allDay, cal: formCal, place: $("fPlace").value.trim(), memo: $("fMemo").value.trim(), repeat });
+    await api.save({ key: editing ? editing.key : null, title, s: +s, e: +e, allDay, cal: formCal, place: $("fPlace").value.trim(), memo: $("fMemo").value.trim(), repeat, scope });
   } catch (err) { $("save").disabled = false; return fail("保存できませんでした: " + err.message); }
   closeForm();
   if (view === "day") dayAt = d1; else if (view === "week") { if (+d1 < +anchor || +d1 > +addDays(anchor, 6)) anchor = sundayOf(d1); } else if (rolling() && view === "month") { if (+d1 < +mStart || +d1 >= +addDays(mStart, homeWeeks() * 7)) rollTo(d1, true); } else shown = new Date(d1.getFullYear(), d1.getMonth(), 1);
   await refresh(true);
   if (view === "day") closeSheet(); else openDay(d1); // 日ビューは、その日の時間割がそのまま答えになるので、一覧は出さない
 }
-async function removeEvent(k) {
-  try { await api.remove(k); } catch (err) { toast("削除できませんでした: " + err.message); return; }
+// 繰り返しの予定を変える・消すときに、どの範囲かを選んでもらう。
+// 返す値: "one" = この予定のみ / "future" = これ以降すべて / "all" = 過去も含めてすべて / null = やめる
+// allowOne が false のとき(繰り返しの決まりそのものを変えたとき)は、「この予定のみ」は出さない
+function askScope(kind, allowOne) {
+  return new Promise(done => {
+    const wrap = document.createElement("div");
+    wrap.className = "scopeask" + (kind === "remove" ? " del" : "");
+    wrap.innerHTML = `<div class="scopebox" role="dialog" aria-modal="true" aria-label="範囲の選択"><h3>繰り返しの予定です</h3><p>${kind === "remove" ? "どの範囲を削除しますか?" : "どの範囲を変更しますか?"}</p>`
+      + (allowOne ? `<button data-s="one">この予定のみ</button>` : "")
+      + `<button data-s="future">これ以降のすべての予定</button><button data-s="all">すべての予定(過去も含む)</button><button class="cancel" data-s="">キャンセル</button></div>`;
+    const close = v => { wrap.remove(); done(v || null); };
+    wrap.addEventListener("click", e => { const b = e.target.closest("button"); if (b) close(b.dataset.s); else if (e.target === wrap) close(""); });
+    document.body.appendChild(wrap);
+  });
+}
+async function removeEvent(k, scope) {
+  try { await api.remove(k, scope); } catch (err) { toast("削除できませんでした: " + err.message); return; }
   const d = selected;
   await refresh(true);
   if (d) { showList(); }
@@ -2204,6 +2225,8 @@ $("detail").addEventListener("click", async e => {
   if (ed) { const ev = events.find(x => x.key === ed.dataset.edit); if (ev) openForm(ev.sd, ev); return; }
   const b = e.target.closest("[data-del]");
   if (!b) return;
+  // 繰り返しの予定は、どの範囲を消すかを選んでもらう(選ぶこと自体が確認になる)
+  if (inApp && b.dataset.rep) { const scope = await askScope("remove", true); if (scope) removeEvent(b.dataset.del, scope); return; }
   // 1回目は確認、2回目で消す
   if (b.classList.contains("sure")) removeEvent(b.dataset.del);
   else { b.classList.add("sure"); b.textContent = "もう一度押すと削除します"; }
@@ -2696,6 +2719,14 @@ if (!inApp && window.claude?.hot?.ready) window.claude.hot.ready(start); else st
   右端に時計や電池が並ぶ列があるとき(閉じた状態・開いた横向き)は、その下の空いた所に
   設定・表示の切り替え・今日・＋ を、列の下側にまとめて縦に並べる。列がないとき(開いた縦向きなど)は、今までどおり下の帯を使う。 -->
 <style>
+/* 繰り返しの予定の「どの範囲か」を選ぶ窓 */
+.scopeask{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;padding:20px}
+.scopebox{box-sizing:border-box;width:min(320px,100%);background:var(--sheet);color:var(--ink);border-radius:18px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.scopebox h3{margin:0 0 4px;font-size:17px}
+.scopebox p{margin:0 0 6px;color:var(--sub);font-size:14px}
+.scopebox button{display:block;width:100%;height:46px;margin-top:8px;border:0;border-radius:12px;background:var(--tealbg);color:var(--teal);font-size:15px;font-weight:700}
+.scopeask.del .scopebox button{background:rgba(224,57,43,.12);color:var(--red)}
+.scopebox button.cancel,.scopeask.del .scopebox button.cancel{background:var(--chip);color:var(--ink);font-weight:500}
 /* --sar: 右端の列の幅。--railtop: 列の上から、時計や電池の表示が終わる所まで(目安。実機に合わせて直す) */
 :root{--sar:env(safe-area-inset-right);--railtop:168px}
 #rail{display:none}
