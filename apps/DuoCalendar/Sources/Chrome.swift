@@ -27,6 +27,8 @@ struct TopBar: View {
                     Text(monthText)
                         .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(theme.ink.su)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .contentTransition(.numericText())
                     if !(showSwitcher && narrow) {
                         Text(D.yearLabel(p.y))
@@ -50,13 +52,13 @@ struct TopBar: View {
                 GlassEffectContainer(spacing: 6) {
                     HStack(spacing: 6) {
                         ViewSwitcher(itemHeight: 28, fontSize: narrow ? 11.5 : 13)
-                            .frame(width: narrow ? 176 : 250)
-                        TodayButton(height: 34, fontSize: 13)
+                            .frame(width: narrow ? 164 : 250)
+                        TodayButton(height: 34, fontSize: 13, minWidth: narrow ? 44 : 0)
                     }
                 }
             }
             if showGear {
-                GearButton(size: 40)
+                GearButton(size: (showSwitcher && narrow) ? 36 : 40)
             }
         }
         .padding(.leading, 12)
