@@ -18,7 +18,7 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
-  "$@" \
+  ${1+"$@"} \
   build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|\*\* " || true
 if ! grep -q "BUILD SUCCEEDED" build.log; then
   echo "---- errors ($app) ----"
