@@ -85,6 +85,8 @@ struct ViewSettings: View {
     }
 
     var body: some View {
+        // 設定が変わったら、この欄を描き直す
+        let _ = store.settings
         Section {
             Picker("最初の表示", selection: store.binding(\.monthStart)) {
                 Text("今月の1日から").tag(MonthStart.month)
@@ -259,6 +261,8 @@ struct BgSettings: View {
     }
 
     var body: some View {
+        // 設定が変わったら、この欄を描き直す
+        let _ = store.settings
         Section {
             if store.bgImage != nil {
                 if store.settings.bgMode == .auto {
@@ -488,6 +492,8 @@ struct CalSettings: View {
     @State private var expanded: String? = nil
 
     var body: some View {
+        // 設定が変わったら、この欄を描き直す
+        let _ = store.settings
         Section {
             if store.calendars.isEmpty {
                 Text("カレンダーがありません。")

@@ -534,8 +534,6 @@ final class TimelineView: UIView, UIScrollViewDelegate {
         ghostLabel.numberOfLines = 2
         ghostLabel.font = UIFont.systemFont(ofSize: 11, weight: .bold)
 
-        // 上の段や目盛りの上を引いても、時間割が動くようにする
-        addGestureRecognizer(scroll.panGestureRecognizer)
         scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
         header.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(headerTapped(_:))))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))

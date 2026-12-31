@@ -87,25 +87,20 @@ struct RootView: View {
         }
     }
 
-    private var panelSheet: Binding<Bool> {
-        Binding(
-            get: { store.panel != nil && !store.isWide },
+    var body: some View {
+        // 重ねて出す画面の出し入れに使う値は、ここで読んでおく(変わったら、この画面が描き直されるように)
+        let sheetOn = store.panel != nil && !store.isWide
+        let modal = store.modal
+        let panelModal = store.panelModal
+        let panelSheet = Binding<Bool>(
+            get: { sheetOn },
             set: { shown in
                 if !shown {
                     store.closePanel()
                 }
             })
-    }
-
-    private var modalBinding: Binding<Modal?> {
-        Binding(get: { store.modal }, set: { store.modal = $0 })
-    }
-
-    private var panelModalBinding: Binding<Modal?> {
-        Binding(get: { store.panelModal }, set: { store.panelModal = $0 })
-    }
-
-    var body: some View {
+        let modalBinding = Binding<Modal?>(get: { modal }, set: { store.modal = $0 })
+        let panelModalBinding = Binding<Modal?>(get: { panelModal }, set: { store.panelModal = $0 })
         GeometryReader { geo in
             let metrics = LayoutMetrics(size: geo.size, insets: geo.safeAreaInsets)
             ZStack {
