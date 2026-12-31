@@ -14,15 +14,15 @@ jobs:
   # (以前はアプリごと・ツールごとに1台ずつ、合計6台を取りに行っていた)
   build:
     # iPhone Duo の画面を端まで使うには、Xcode 27.1 以降でのビルドが必要。
-    # xcode-27 と macos-latest の2種類の Mac に並び、どちらか先に取れたほうでビルドする。
-    # どちらの Mac でも、入っている中で一番新しい Xcode を使う
+    # macos-latest の Mac には Xcode 26.6 までしか入っていないので、xcode-27 の Mac にだけ並ぶ。
+    # (コードの確認と実機用の版づくりは Codemagic が受け持っている。こちらは Mac 不足が解消したかを見るために残している)
     name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27, macos-latest]
+        os: [xcode-27]
     steps:
       - uses: actions/checkout@v4
         with:
