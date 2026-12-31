@@ -217,6 +217,20 @@ public extension DatabaseManager
             guard let itemProvider = UIPasteboard.general.itemProviders.first else { throw PasteboardError.noItem }
             guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
+            self.save(itemProvider: itemProvider, location: location, completionHandler: completionHandler)
+        }
+        catch
+        {
+            completionHandler(.failure(error))
+        }
+    }
+    
+    /// Saves the given item as a new clipping.
+    /// Used by `savePasteboard` and by the "Save Clipping" shortcut action, which receives its content from Shortcuts instead of reading the pasteboard.
+    func save(itemProvider: NSItemProvider, location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    {
+        do
+        {
             let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
             PasteboardItemRepresentation.representations(for: itemProvider, in: context) { (representations) in
                 do
