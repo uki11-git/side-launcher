@@ -22,14 +22,15 @@ struct LauncherView: View {
     var body: some View {
         ZStack(alignment: store.placement.alignment) {
             // 背景は画面の端まで広げる(Duo の右端の列の後ろも含む)
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(0.25))
+            // ガラスは後ろの色を透かして見せるので、無地ではなく、ゆるいグラデーションを敷く
+            LinearGradient(colors: [Color(hex: "#5B6B82"), Color(hex: "#2A2F3A")], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .ignoresSafeArea()
 
             // メニューは安全領域の内側に置く(右端の時計や電池の列には重ねない)
-            menuCard
-                .padding(16)
+            GlassEffectContainer {
+                menuCard
+            }
+            .padding(16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $showSettings) {
@@ -62,6 +63,7 @@ struct LauncherView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 36, height: 36)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("設定")
             }
             .padding(.leading, 16)
@@ -79,7 +81,8 @@ struct LauncherView: View {
                                 .font(.system(size: 22, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 54, height: 54)
-                                .background(Circle().fill(Color(hex: item.colorHex)))
+                                // iOS 標準の Liquid Glass。項目の色で色づけし、押したときに光が動く
+                                .glassEffect(.regular.tint(Color(hex: item.colorHex)).interactive(), in: .circle)
                             Text(item.title)
                                 .font(.caption)
                                 .foregroundStyle(.primary)
@@ -98,8 +101,8 @@ struct LauncherView: View {
         }
         .padding(.bottom, 8)
         .frame(width: 280)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
+        // カード自体も Liquid Glass にする
+        .glassEffect(.regular, in: .rect(cornerRadius: 30))
     }
 
     private func open(_ item: LauncherItem) {
