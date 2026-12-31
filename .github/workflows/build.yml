@@ -52,7 +52,8 @@ jobs:
 
       - name: Show errors
         if: failure()
-        run: grep -n -E "error:" build.log | head -60 || tail -60 build.log
+        # 同じエラーが何度も出るので、重複を除いて多めに出す(1 回のビルドで直す所をまとめて知るため)
+        run: grep -E "error:" build.log | sort -u | head -200 || tail -60 build.log
 
       - name: Package IPA
         run: |

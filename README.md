@@ -3,7 +3,7 @@
 iPhone Duo 向けの自分用アプリの置き場です。
 
 - `apps/SideLauncher` … サイドボタンから呼び出すランチャー（いまは通し確認用の最小アプリ）
-- `apps/DuoCalendar` … カレンダーアプリ。Scriptable 版の画面（`Resources/calendar.html`）をそのまま使い、予定の読み書きだけをアプリ側（`Sources/`）で行う
+- `apps/DuoCalendar` … カレンダーアプリ。画面も予定の読み書きも Swift で作ったネイティブアプリ（`Sources/`）。ボタン類は iOS 標準の Liquid Glass。以前の HTML 版の画面は、参考用に `Legacy/` に残してある（ビルドには含めない）
 
 ## ビルドのしくみ
 
