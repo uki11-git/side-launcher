@@ -19,6 +19,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
+        # 120Hz の画面(ProMotion)で、スクロール以外のアニメーションも 120Hz で動かす。
+        # iPhone ではこの指定が無いと 60Hz に抑えられる。60Hz の画面では何も変わらない
+        CADisableMinimumFrameDurationOnPhone: true
         NSCalendarsFullAccessUsageDescription: カレンダーの予定を表示・追加・編集・削除するために使います。
         NSCalendarsUsageDescription: カレンダーの予定を表示・追加・編集・削除するために使います。
         UISupportedInterfaceOrientations:
