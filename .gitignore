@@ -5,3 +5,4 @@ Payload/
 *.xcodeproj
 .DS_Store
 apps/DuoCalendar/Info.plist
+apps/SideLauncher/SideLauncher.entitlements
