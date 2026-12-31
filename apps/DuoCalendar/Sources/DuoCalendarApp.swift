@@ -142,15 +142,21 @@ struct RootView: View {
         .onAppear {
             store.start()
         }
-        .sheet(isPresented: panelSheet) {
-            DayPanelView(inSheet: true)
-                .presentationDetents([RootView.lowDetent, RootView.highDetent], selection: $detent)
-                .presentationBackgroundInteraction(.enabled)
-                .presentationDragIndicator(.visible)
-                .sheet(item: panelModalBinding) { modal in
-                    ModalView(modal: modal)
-                }
-        }
+        .sheet(
+            isPresented: panelSheet,
+            onDismiss: {
+                // 閉じたら、次に開くときは低い位置から出す
+                detent = RootView.lowDetent
+            },
+            content: {
+                DayPanelView(inSheet: true)
+                    .presentationDetents([RootView.lowDetent, RootView.highDetent], selection: $detent)
+                    .presentationBackgroundInteraction(.enabled)
+                    .presentationDragIndicator(.visible)
+                    .sheet(item: panelModalBinding) { modal in
+                        ModalView(modal: modal)
+                    }
+            })
         .sheet(item: modalBinding) { modal in
             ModalView(modal: modal)
         }
