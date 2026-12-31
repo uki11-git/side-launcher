@@ -1,0 +1,43 @@
+name: Try building Clip (upstream)
+
+# 公開されている Clip のソースが、いまの Xcode でそのままビルドできるかを確かめるための試験です。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/try-clip.yml
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Get Clip source
+        run: git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/rileytestut/Clip.git
+
+      - name: Show Xcode version and schemes
+        working-directory: Clip
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project Clip.xcodeproj
+
+      - name: Build (unsigned)
+        working-directory: Clip
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Clip.xcodeproj \
+            -scheme Clip \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|BUILD|\*\* " || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Show errors
+        if: failure()
+        working-directory: Clip
+        run: grep -n -E "error:" build.log | head -80 || tail -80 build.log
