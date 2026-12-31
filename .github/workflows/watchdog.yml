@@ -1,0 +1,49 @@
+name: Watchdog
+
+# 見張り役。Mac の割り当て待ちで時間切れになった「Build IPA」を、自動でやり直す。
+# こちらは Linux で動くので、Mac の混雑の影響を受けない。
+# コードのエラーで失敗したもの(作業が始まってから失敗したもの)は、やり直しても同じなので触らない。
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run builds that never got a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list -R "$REPO" --workflow "Build IPA" --branch main --limit 1 --json databaseId,status,conclusion,number)
+          id=$(echo "$run" | jq -r '.[0].databaseId // empty')
+          [ -n "$id" ] || { echo "no run"; exit 0; }
+          status=$(echo "$run" | jq -r '.[0].status')
+          conclusion=$(echo "$run" | jq -r '.[0].conclusion')
+          echo "run #$(echo "$run" | jq -r '.[0].number') status=$status conclusion=$conclusion"
+          [ "$status" = "completed" ] || { echo "still waiting or running"; exit 0; }
+          [ "$conclusion" != "success" ] || { echo "done"; exit 0; }
+          jobs=$(gh run view "$id" -R "$REPO" --json jobs)
+          echo "$jobs" | jq -r '.jobs[] | "\(.name): \(.conclusion) steps=\(.steps|length)"'
+          never=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion != "success" and (.steps|length) == 0)] | length')
+          started=$(echo "$jobs" | jq '[.jobs[] | select((.steps|length) > 0)] | length')
+          if [ "$never" -eq 0 ]; then echo "all jobs started; failures are real, not re-running"; exit 0; fi
+          if [ "$started" -eq 0 ]; then
+            echo "no job got a Mac -> re-run everything"
+            gh run rerun "$id" -R "$REPO"
+          else
+            echo "some jobs never got a Mac -> re-run the unfinished ones"
+            gh run rerun "$id" -R "$REPO" --failed || gh run rerun "$id" -R "$REPO"
+          fi
