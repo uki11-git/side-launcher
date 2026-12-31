@@ -12,6 +12,7 @@ enum DuoWidgetKind {
     case timetable
     case timetableTitles
     case weekCalendar
+    case monthXL
 }
 
 /// ウィジェット 1 つを画面に出す
@@ -54,6 +55,8 @@ struct DuoWidgetView: View {
             return TimetableBuilder(env: env, wrap: true).build()
         case .weekCalendar:
             return WeekCalendarBuilder(env: env, options: WeekCalendarBuilder.Options()).build()
+        case .monthXL:
+            return MonthXLBuilder(env: env, options: MonthXLBuilder.Options()).build()
         }
     }
 }
@@ -132,6 +135,18 @@ struct WeekCalendarWidget: Widget {
     }
 }
 
+struct MonthXLWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DuoMonthXL", provider: DuoProvider()) { entry in
+            DuoWidgetView(entry: entry, kind: .monthXL)
+        }
+        .configurationDisplayName("月カレンダー")
+        .description("今週から4週間ぶんの予定を、まとめて出します。日付を押すと、その日を開きます。")
+        .supportedFamilies(duoExtraLargeFamilies)
+        .contentMarginsDisabled()
+    }
+}
+
 // MARK: - 一覧
 
 /// 今日の予定まわりのウィジェット
@@ -152,11 +167,19 @@ struct WeekWidgetGroup: WidgetBundle {
     }
 }
 
+/// 特大のウィジェット
+struct LargeWidgetGroup: WidgetBundle {
+    var body: some Widget {
+        MonthXLWidget()
+    }
+}
+
 // 1 つの一覧に並べられる数には限りがあるので、まとまりごとに分けて入れ子にする
 @main
 struct DuoCalendarWidgetBundle: WidgetBundle {
     var body: some Widget {
         TodayWidgetGroup().body
         WeekWidgetGroup().body
+        LargeWidgetGroup().body
     }
 }

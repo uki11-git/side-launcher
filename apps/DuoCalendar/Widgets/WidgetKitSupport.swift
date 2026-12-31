@@ -108,6 +108,8 @@ final class WNode: Identifiable {
     var backgroundColor: WColor? = nil
     /// 背景を上から下へ色を変えて塗るときの色(いちばん外側だけで使う)
     var backgroundGradient: [WColor] = []
+    /// 箱の後ろに敷く絵(箱の大きさいっぱいに伸ばす)
+    var backgroundImage: UIImage? = nil
     var cornerRadius: Double = 0
     /// 押したときに開く先
     var url: URL? = nil
@@ -203,6 +205,23 @@ private struct RoundedClip: ViewModifier {
     }
 }
 
+/// 箱の後ろに絵を敷く(絵が無いときは何もしない)
+private struct ImageBackground: ViewModifier {
+    let image: UIImage?
+
+    func body(content: Content) -> some View {
+        if let picture = image {
+            content.background {
+                Image(uiImage: picture)
+                    .resizable()
+                    .widgetAccentedRenderingMode(.fullColor)
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// 部品 1 つを画面に出す
 struct NodeView: View {
     let node: WNode
@@ -282,6 +301,7 @@ struct NodeView: View {
             .padding(node.padding)
             .frame(width: width, height: height, alignment: frameAlignment)
             .background(Color(uiColor: fill))
+            .modifier(ImageBackground(image: node.backgroundImage))
             .modifier(RoundedClip(radius: CGFloat(node.cornerRadius)))
     }
 
@@ -446,7 +466,8 @@ final class DrawContext {
     func drawTextInRect(_ text: String, _ rect: CGRect) {
         let style = NSMutableParagraphStyle()
         style.alignment = textAlignment
-        style.lineBreakMode = .byTruncatingTail
+        // 入りきらない分は「…」を付けずに切る(文字は、あらかじめ幅に合わせて切ってから渡す)
+        style.lineBreakMode = .byClipping
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: textColor,
@@ -454,7 +475,7 @@ final class DrawContext {
         ]
         let line = text as NSString
         steps.append { _ in
-            line.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes, context: nil)
+            line.draw(with: rect, options: [.usesLineFragmentOrigin], attributes: attributes, context: nil)
         }
     }
 
@@ -462,6 +483,25 @@ final class DrawContext {
         steps.append { _ in
             picture.draw(in: rect)
         }
+    }
+
+    /// ここから先は、rect の中だけに描く(endClip まで)
+    func beginClip(_ rect: CGRect) {
+        steps.append { cg in
+            cg.saveGState()
+            cg.clip(to: rect)
+        }
+    }
+
+    func endClip() {
+        steps.append { cg in
+            cg.restoreGState()
+        }
+    }
+
+    /// ほかの絵に描いた内容を、この絵の上に重ねる
+    func append(_ other: DrawContext) {
+        steps.append(contentsOf: other.steps)
     }
 
     func getImage() -> UIImage {
