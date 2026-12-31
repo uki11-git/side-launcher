@@ -91,6 +91,32 @@ enum XL {
         return out
     }
 
+    /// 幅に合わせて折り返す。maxLines を超える分は切る
+    static func wrapLines(_ str: String, _ width: Double, _ size: Double, _ maxLines: Int) -> [String] {
+        var lines: [String] = []
+        var line = ""
+        var used: Double = 0
+        let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+        for ch in trimmed {
+            let w = size * partWidth(ch)
+            if !line.isEmpty && used + w > width + 0.01 {
+                lines.append(line)
+                if lines.count >= maxLines {
+                    return lines
+                }
+                line = ""
+                used = 0
+                if ch == " " { continue }
+            }
+            line.append(ch)
+            used += w
+        }
+        if !line.isEmpty {
+            lines.append(line)
+        }
+        return lines
+    }
+
     // MARK: 色
 
     static func mix(_ a: [Double], _ b: [Double], _ t: Double) -> [Double] {
@@ -165,6 +191,27 @@ enum XL {
         c.addRoundedRect(WRect(x, y, w, h), radius)
         c.setFillColor(color)
         c.fillPath()
+    }
+
+    /// 高さ h の帯の中央に 1 行で書く。align = 0 左寄せ・1 まんなか・2 右寄せ。横は折り返さないよう広めに取る
+    static func drawText(_ c: DrawContext, _ text: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ bold: Bool, _ size: Double, _ color: UIColor, _ align: Int = 0) {
+        c.setFont(bold ? WFont.boldSystemFont(size) : WFont.systemFont(size))
+        c.setTextColor(color)
+        var before: Double = 0
+        var after: Double = 40
+        if align == 1 {
+            c.setTextAlignedCenter()
+            before = 12
+            after = 12
+        } else if align == 2 {
+            c.setTextAlignedRight()
+            before = 30
+            after = 0
+        } else {
+            c.setTextAlignedLeft()
+        }
+        let lineH = size * 1.2
+        c.drawTextInRect(text, WRect(x - before, y + (h - lineH) / 2, w + before + after, lineH + 4))
     }
 
     /// 高さ h の帯の中央に 1 行で書く。横は折り返さないよう広めに取る

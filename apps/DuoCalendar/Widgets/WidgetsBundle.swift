@@ -13,6 +13,7 @@ enum DuoWidgetKind {
     case timetableTitles
     case weekCalendar
     case monthXL
+    case weekTimetableXL
 }
 
 /// ウィジェット 1 つを画面に出す
@@ -57,6 +58,8 @@ struct DuoWidgetView: View {
             return WeekCalendarBuilder(env: env, options: WeekCalendarBuilder.Options()).build()
         case .monthXL:
             return MonthXLBuilder(env: env, options: MonthXLBuilder.Options()).build()
+        case .weekTimetableXL:
+            return WeekTimetableXLBuilder(env: env, options: WeekTimetableXLBuilder.Options()).build()
         }
     }
 }
@@ -147,6 +150,18 @@ struct MonthXLWidget: Widget {
     }
 }
 
+struct WeekTimetableXLWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DuoWeekTimetableXL", provider: DuoProvider()) { entry in
+            DuoWidgetView(entry: entry, kind: .weekTimetableXL)
+        }
+        .configurationDisplayName("週の時間割")
+        .description("横が曜日、縦が時刻の時間割です。終日の予定は上の帯に並びます。")
+        .supportedFamilies(duoExtraLargeFamilies)
+        .contentMarginsDisabled()
+    }
+}
+
 // MARK: - 一覧
 
 /// 今日の予定まわりのウィジェット
@@ -171,6 +186,7 @@ struct WeekWidgetGroup: WidgetBundle {
 struct LargeWidgetGroup: WidgetBundle {
     var body: some Widget {
         MonthXLWidget()
+        WeekTimetableXLWidget()
     }
 }
 
