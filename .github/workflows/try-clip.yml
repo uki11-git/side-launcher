@@ -9,7 +9,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # iPhone Duo の画面を端まで使うには、Xcode 27.1 以降でのビルドが必要
+    runs-on: xcode-27
     steps:
       - name: Get Clip source
         run: git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/rileytestut/Clip.git

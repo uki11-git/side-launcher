@@ -6,7 +6,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # iPhone Duo の画面を端まで使うには、Xcode 27.1 以降でのビルドが必要
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:

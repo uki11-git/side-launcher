@@ -14,7 +14,8 @@ body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSys
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 /* 画面の端まで使う(下のホームバーのあたりも余白にしない)。上と左右は、切り欠きなどをよける */
-#app{position:fixed;left:0;top:0;right:0;bottom:0;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);display:flex;flex-direction:column;overflow:hidden;transition:padding-right .28s cubic-bezier(.2,.8,.2,1)}
+/* iPhone Duo の右端(時計や電池が並ぶ列)には、ひとまず中身を置かない。この列の活用は実機の見え方を確かめてから決める */
+#app{position:fixed;left:0;top:0;right:env(safe-area-inset-right);bottom:0;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);display:flex;flex-direction:column;overflow:hidden;transition:padding-right .28s cubic-bezier(.2,.8,.2,1)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <script>
