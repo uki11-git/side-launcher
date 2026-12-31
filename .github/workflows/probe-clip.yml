@@ -1,0 +1,42 @@
+name: Probe Clip
+
+# 混雑の切り分け用。Clip だけを、別の種類の Mac で組み立ててみる。
+# 手動でだけ動く。Build IPA の順番待ちには影響しない。
+on:
+  workflow_dispatch:
+
+jobs:
+  clip:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/Clip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Clip.xcodeproj \
+            -scheme Clip \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|BUILD|\*\* " || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Show errors
+        if: failure()
+        run: grep -n -E "error:" build.log | head -80 || tail -80 build.log
