@@ -3,7 +3,7 @@
 iPhone Duo 向けの自分用アプリの置き場です。
 
 - `apps/SideLauncher` … サイドボタンから呼び出すランチャー（いまは通し確認用の最小アプリ）
-- `apps/DuoCalendar` … カレンダーアプリ。画面も予定の読み書きも Swift で作ったネイティブアプリ（`Sources/`）。ボタン類は iOS 標準の Liquid Glass。以前の HTML 版の画面は、参考用に `Legacy/` に残してある（ビルドには含めない）
+- `apps/DuoCalendar` … カレンダーアプリ。画面も予定の読み書きも Swift で作ったネイティブアプリ（`Sources/`）。ボタン類は iOS 標準の Liquid Glass。以前の HTML 版の画面は、参考用に `Legacy/` に残してある（ビルドには含めない）。ホーム画面のウィジェット 10 種類（`Widgets/`）も同梱する。ウィジェットとアプリは、App Group `group.com.uki11.duocalendar` で設定を共有する
 
 ## ビルドのしくみ
 

@@ -87,6 +87,10 @@ struct DuoEntry: TimelineEntry {
 }
 
 struct DuoProvider: TimelineProvider {
+    /// 表示を作り直す間隔(秒)。今の時刻の線が細かく動くウィジェットは短く、絵を大きく描くウィジェットは長くする
+    /// (先に作っておく表示の枚数が増えると、そのぶんメモリを使うため)
+    var step: TimeInterval = 300
+
     func placeholder(in context: Context) -> DuoEntry {
         DuoEntry(date: Date(), events: [], settings: AppSettings(), canRead: true, size: context.displaySize)
     }
@@ -110,10 +114,10 @@ struct DuoProvider: TimelineProvider {
         let events = WidgetLoader.load(around: now, settings: settings)
 
         // これから 1 時間ぶんの表示を先に作っておく。
-        // 5 分ごと(今の時刻の線を進める)と、予定の始まり・終わり、日付の変わり目で表示を変える
+        // 決めた間隔ごと(今の時刻の線を進める)と、予定の始まり・終わり、日付の変わり目で表示を変える
         let horizon = now.addingTimeInterval(3600)
         var times: [Date] = [now]
-        let step: TimeInterval = 300
+        let step: TimeInterval = max(60, self.step)
         var t = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / step).rounded(.down) * step + step)
         while t < horizon {
             times.append(t)

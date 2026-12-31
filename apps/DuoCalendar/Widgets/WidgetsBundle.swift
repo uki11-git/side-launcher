@@ -146,7 +146,7 @@ struct WeekCalendarWidget: Widget {
 
 struct MonthXLWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoMonthXL", provider: DuoProvider()) { entry in
+        StaticConfiguration(kind: "DuoMonthXL", provider: DuoProvider(step: 1800)) { entry in
             DuoWidgetView(entry: entry, kind: .monthXL)
         }
         .configurationDisplayName("月カレンダー")
@@ -158,7 +158,7 @@ struct MonthXLWidget: Widget {
 
 struct WeekTimetableXLWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoWeekTimetableXL", provider: DuoProvider()) { entry in
+        StaticConfiguration(kind: "DuoWeekTimetableXL", provider: DuoProvider(step: 900)) { entry in
             DuoWidgetView(entry: entry, kind: .weekTimetableXL)
         }
         .configurationDisplayName("週の時間割")
@@ -170,7 +170,7 @@ struct WeekTimetableXLWidget: Widget {
 
 struct TwoWeeksTodayXLWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoTwoWeeksTodayXL", provider: DuoProvider()) { entry in
+        StaticConfiguration(kind: "DuoTwoWeeksTodayXL", provider: DuoProvider(step: 900)) { entry in
             DuoWidgetView(entry: entry, kind: .twoWeeksTodayXL)
         }
         .configurationDisplayName("2週間と今日")
@@ -182,7 +182,7 @@ struct TwoWeeksTodayXLWidget: Widget {
 
 struct TwoWeeksXLWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoTwoWeeksXL", provider: DuoProvider()) { entry in
+        StaticConfiguration(kind: "DuoTwoWeeksXL", provider: DuoProvider(step: 1800)) { entry in
             DuoWidgetView(entry: entry, kind: .twoWeeksXL)
         }
         .configurationDisplayName("2週間カレンダー")
