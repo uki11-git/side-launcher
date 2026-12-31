@@ -10,108 +10,83 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Mac が不足していて順番待ちが長いので、1台の Mac で3つのアプリをまとめてビルドする。
+  # (以前はアプリごと・ツールごとに1台ずつ、合計6台を取りに行っていた)
   build:
-    # iPhone Duo の画面を端まで使うには、Xcode 27.1 以降でのビルドが必要(xcode-27)。
-    # 順番待ちが続くことがあるので、ひとつ前のツール(macos-latest)でも同時にビルドして、コードの間違いだけは早く見つける
+    # iPhone Duo の画面を端まで使うには、Xcode 27.1 以降でのビルドが必要。
+    # xcode-27 と macos-latest の2種類の Mac に並び、どちらか先に取れたほうでビルドする。
+    # どちらの Mac でも、入っている中で一番新しい Xcode を使う
+    name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [SideLauncher, DuoCalendar]
-        os: [xcode-27, macos-latest]
-    defaults:
-      run:
-        working-directory: apps/${{ matrix.app }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build (unsigned)
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project ${{ matrix.app }}.xcodeproj \
-            -scheme ${{ matrix.app }} \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build | tee build.log | grep -E "error:|warning: unre|BUILD|\*\* " || true
-          grep -q "BUILD SUCCEEDED" build.log
-
-      - name: Show errors
-        if: failure()
-        # 同じエラーが何度も出るので、重複を除いて多めに出す(1 回のビルドで直す所をまとめて知るため)
-        run: grep -E "error:" build.log | sort -u | head -200 || tail -60 build.log
-
-      - name: Package IPA
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/${{ matrix.app }}.app Payload/
-          zip -qry ${{ matrix.app }}.ipa Payload
-
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.app }}-ipa-${{ matrix.os }}
-          path: apps/${{ matrix.app }}/${{ matrix.app }}.ipa
-
-  # Clip(公開ソースを自分用に取り込んだもの)。元の Xcode プロジェクトをそのまま使う
-  build-clip:
-    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [xcode-27, macos-latest]
-    defaults:
-      run:
-        working-directory: apps/Clip
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Build (unsigned)
+      - name: Select newest Xcode
         run: |
-          set -o pipefail
-          xcodebuild \
-            -project Clip.xcodeproj \
-            -scheme Clip \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build | tee build.log | grep -E "error:|BUILD|\*\* " || true
-          grep -q "BUILD SUCCEEDED" build.log
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          newest=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -1 || true)
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest/Contents/Developer"; fi
+          xcodebuild -version
+          v=$(xcodebuild -version | head -1)
+          echo "XCODE_VERSION=$v" >> "$GITHUB_ENV"
+          echo "### $v (${{ matrix.os }})" >> "$GITHUB_STEP_SUMMARY"
+          case "$v" in
+            "Xcode 26."*|"Xcode 27.0"*) echo "注意: Xcode 27.1 より前のツールです。Duo の画面を端まで使う版にはなりません(コードの確認用)。" >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
 
-      - name: Show errors
-        if: failure()
-        run: grep -n -E "error:" build.log | head -80 || tail -80 build.log
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
-      - name: Package IPA
+      - name: Build SideLauncher
+        id: sidelauncher
+        if: ${{ !cancelled() }}
+        working-directory: apps/SideLauncher
+        run: ../../.github/scripts/build-app.sh SideLauncher xcodegen
+
+      - name: Build DuoCalendar
+        id: duocalendar
+        if: ${{ !cancelled() }}
+        working-directory: apps/DuoCalendar
+        run: ../../.github/scripts/build-app.sh DuoCalendar xcodegen
+
+      - name: Build Clip
+        id: clip
+        if: ${{ !cancelled() }}
+        working-directory: apps/Clip
+        run: ../../.github/scripts/build-app.sh Clip
+
+      - name: Summary
+        if: ${{ !cancelled() }}
         run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Clip.app Payload/
-          zip -qry Clip.ipa Payload
+          {
+            echo "- SideLauncher: ${{ steps.sidelauncher.outcome }}"
+            echo "- DuoCalendar: ${{ steps.duocalendar.outcome }}"
+            echo "- Clip: ${{ steps.clip.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload IPA
+      - name: Upload SideLauncher
+        if: ${{ !cancelled() && steps.sidelauncher.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideLauncher-ipa-${{ matrix.os }}
+          path: apps/SideLauncher/SideLauncher.ipa
+
+      - name: Upload DuoCalendar
+        if: ${{ !cancelled() && steps.duocalendar.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DuoCalendar-ipa-${{ matrix.os }}
+          path: apps/DuoCalendar/DuoCalendar.ipa
+
+      - name: Upload Clip
+        if: ${{ !cancelled() && steps.clip.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: Clip-ipa-${{ matrix.os }}
