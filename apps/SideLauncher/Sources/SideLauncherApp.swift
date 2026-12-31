@@ -12,7 +12,7 @@ struct SideLauncherApp: App {
     }
 }
 
-/// ランチャーの画面。暗い背景の上に、小さなカード型のメニューを出す。
+/// ランチャーの画面。暗い背景の上に、小さなカードを出し、その中にタイル型で項目を並べる。
 struct LauncherView: View {
     @EnvironmentObject private var store: LauncherStore
     @Environment(\.openURL) private var openURL
@@ -68,28 +68,33 @@ struct LauncherView: View {
             .padding(.trailing, 6)
             .padding(.top, 4)
 
-            ForEach(store.items) { item in
-                Button {
-                    open(item)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.symbol)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(Circle().fill(Color(hex: item.colorHex)))
-                        Text(item.title)
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
+            // タイル型: 3列で並べ、丸いアイコンの下に名前を出す
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 10) {
+                ForEach(store.items) { item in
+                    Button {
+                        open(item)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: item.symbol)
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 54, height: 54)
+                                .background(Circle().fill(Color(hex: item.colorHex)))
+                            Text(item.title)
+                                .font(.caption)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 10)
+            .padding(.top, 2)
         }
         .padding(.bottom, 8)
         .frame(width: 280)
