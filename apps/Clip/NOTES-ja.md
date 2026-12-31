@@ -16,6 +16,6 @@ Riley Testut さんが公開している Clip（https://github.com/rileytestut/C
 
 公開ソースには無いので新しく書いた部分。
 
-- `Clip/AppDelegate.swift` の末尾に `SaveClippingIntent` を追加。ショートカットから渡された内容(テキスト・URL・画像)を履歴に保存する。直前と同じ内容は保存しない。
+- `Clip/AppDelegate.swift` の末尾に `SaveClippingIntent` を追加。配布版 Clip のショートカットと同じ形(引数 `content` はテキスト)で、渡されたテキスト・URL を履歴に保存する。直前と同じ内容は保存しない。
 - `ClipKit/Database/DatabaseManager.swift` の `savePasteboard` を2つに分け、保存部分を `save(itemProvider:location:completionHandler:)` として共用にした。元の動きは変えていない。
-- ショートカット側のファイルは `shortcuts/build_clip_shortcuts.py` で作る(1本。手動でも実行でき、通知をきっかけにした自動保存のオートメーションも含む)。チームIDが要るので、Developer Program の登録完了後に作って署名する。
+- ショートカットは `shortcuts/build_clip_shortcuts.py` で作る。配布版で使っているショートカット(`shortcuts/reference-save-clipping.plist`)を土台に、アプリを指す箇所だけを置き換える。チームIDが要るので、Developer Program の登録完了後に作って署名する。

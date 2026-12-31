@@ -1,68 +1,37 @@
 #!/usr/bin/env python3
 """MyClip 用のショートカット「Save Clipping」を作る(1本だけ)。
 
-クリップボードを取得 → MyClip に保存。手動でも実行でき、MyClip の
-「Clipboard Changed」通知をきっかけにした自動保存のオートメーションも含む。
+配布版 Clip で使っているショートカット(reference-save-clipping.plist)をそのまま土台にし、
+アプリを指す3か所(バンドルID・チームID・アプリ名)だけを MyClip のものに置き換える。
+通知のきっかけ、種類の判定、保存の手順は元のまま。
 
 使い方:  python3 build_clip_shortcuts.py <チームID> [出力フォルダ]
 チームIDは Apple Developer Program の登録完了後に決まる10桁の英数字。
 出力は署名前のファイル。iPhone に入れる前に署名が必要。
 """
-import plistlib, sys, uuid, os
+import plistlib, sys, os
 
 TEAM = sys.argv[1] if len(sys.argv) > 1 else "0000000000"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "out"
-BUNDLE = "com.uki11.clip"
-APP_NAME = "MyClip"
-INTENT = "SaveClippingIntent"
+OLD_BUNDLE, NEW_BUNDLE = "com.rileytestut.Clip.Beta", "com.uki11.clip"
+OLD_TEAM, OLD_NAME, NEW_NAME = "6XVY5G3U44", "Clip", "MyClip"
 
-def uid(): return str(uuid.uuid4()).upper()
+here = os.path.dirname(os.path.abspath(__file__))
+p = plistlib.load(open(os.path.join(here, "reference-save-clipping.plist"), "rb"))
 
-def actions(comment=None):
-    clip = uid()
-    a = []
-    if comment:
-        a.append({"WFWorkflowActionIdentifier": "is.workflow.actions.comment",
-                  "WFWorkflowActionParameters": {"WFCommentActionText": comment}})
-    a.append({"WFWorkflowActionIdentifier": "is.workflow.actions.getclipboard",
-              "WFWorkflowActionParameters": {"UUID": clip}})
-    a.append({"WFWorkflowActionIdentifier": f"{BUNDLE}.{INTENT}",
-              "WFWorkflowActionParameters": {
-                  "UUID": uid(),
-                  "AppIntentDescriptor": {"TeamIdentifier": TEAM, "BundleIdentifier": BUNDLE,
-                                          "Name": APP_NAME, "AppIntentIdentifier": INTENT},
-                  "content": {"Value": {"OutputName": "クリップボード", "OutputUUID": clip, "Type": "ActionOutput"},
-                              "WFSerializationType": "WFTextTokenAttachment"}}})
-    return a
+def fix(o):
+    if isinstance(o, dict):
+        out = {k: fix(v) for k, v in o.items()}
+        if out.get("BundleIdentifier") == NEW_BUNDLE and out.get("Name") == OLD_NAME:
+            out["Name"] = NEW_NAME
+        return out
+    if isinstance(o, list): return [fix(v) for v in o]
+    if isinstance(o, str):
+        if o == OLD_TEAM: return TEAM
+        return o.replace(OLD_BUNDLE, NEW_BUNDLE)
+    return o
 
-def base(acts, glyph):
-    return {
-        "WFWorkflowMinimumClientVersionString": "900", "WFWorkflowMinimumClientVersion": 900,
-        "WFWorkflowClientVersion": "5206.0.6.502",
-        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 463140863, "WFWorkflowIconGlyphNumber": glyph},
-        "WFWorkflowOutputContentItemClasses": [], "WFWorkflowHasOutputFallback": False,
-        "WFWorkflowInputContentItemClasses": [], "WFWorkflowTypes": [],
-        "WFWorkflowImportQuestions": [], "WFQuickActionSurfaces": [],
-        "WFWorkflowHasShortcutInputVariables": False, "WFWorkflowActions": acts,
-    }
-
+p = fix(p)
 os.makedirs(OUT, exist_ok=True)
-
-trig = uid()
-auto = base(actions(
-    "MyClip の自動保存。\n"
-    "1. このテキストの上にある通知のオートメーションをオンにし、「すぐに実行」を選んでください。\n"
-    "2. このショートカットを一回実行して、クリップボードの読み取りと MyClip へのアクセスを許可してください。"), 61465)
-auto["WFWorkflowTriggers"] = [{
-    "WFTriggerIdentifier": "WFNotificationTrigger", "WFTriggerUUID": trig,
-    "WFTriggerSerializedParameters": {
-        "SelectedApps": {"BundleIdentifier": BUNDLE, "Name": APP_NAME, "TeamIdentifier": TEAM},
-        "Conditions": {"Value": {"WFContentPredicateBoundedDate": False,
-                                 "WFActionParameterFilterPrefix": 1,
-                                 "WFActionParameterFilterTemplates": []},
-                       "WFSerializationType": "WFContentPredicateTableTemplate"}}}]
-auto["WFWorkflowImportQuestions"] = [{
-    "ParameterKey": "__enabled__", "Category": "Trigger", "TriggerUUID": trig,
-    "Text": "このオートメーションをオンにしてください。追加した後、ショートカットを一回実行して MyClip へのアクセスを許可してください。"}]
-plistlib.dump(auto, open(os.path.join(OUT, "Save Clipping.shortcut"), "wb"), fmt=plistlib.FMT_BINARY)
-print("ok", TEAM, os.listdir(OUT))
+plistlib.dump(p, open(os.path.join(OUT, "Save Clipping.shortcut"), "wb"), fmt=plistlib.FMT_BINARY)
+print("ok", TEAM)

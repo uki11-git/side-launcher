@@ -120,21 +120,20 @@ extension AppDelegate: UNUserNotificationCenterDelegate
 
 // MARK: - Save Clipping (Shortcuts) -
 // 公開されている Clip のソースには無い、自分用に足した部分。
-// ショートカットの「クリップボードを取得」の結果を受け取って、履歴に保存する。
+// 配布版 Clip のショートカット「Save Clipping」と同じ形(名前 SaveClippingIntent、引数 content はテキスト)にしてある。
 // アプリ自身は裏でクリップボードを読めないので、読むのはショートカット側に任せている。
 
 import AppIntents
-import UniformTypeIdentifiers
 
 @available(iOS 16.0, *)
 struct SaveClippingIntent: AppIntent
 {
     static var title: LocalizedStringResource = "クリッピングを保存"
-    static var description = IntentDescription("受け取った内容(テキスト・URL・画像)を MyClip の履歴に保存します。")
+    static var description = IntentDescription("受け取ったテキストや URL を MyClip の履歴に保存します。")
     static var openAppWhenRun: Bool = false
     
     @Parameter(title: "内容")
-    var content: IntentFile
+    var content: String
     
     static var parameterSummary: some ParameterSummary {
         Summary("\(\.$content) を MyClip に保存")
@@ -142,7 +141,19 @@ struct SaveClippingIntent: AppIntent
     
     func perform() async throws -> some IntentResult
     {
-        let itemProvider = try SaveClippingIntent.itemProvider(for: self.content)
+        let text = self.content
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .result() }
+        
+        let itemProvider: NSItemProvider
+        if !trimmed.contains(where: { $0.isWhitespace }), let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
+        {
+            itemProvider = NSItemProvider(object: url as NSURL)
+        }
+        else
+        {
+            itemProvider = NSItemProvider(object: text as NSString)
+        }
         
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DatabaseManager.shared.prepare { (result) in
@@ -164,34 +175,5 @@ struct SaveClippingIntent: AppIntent
         }
         
         return .result()
-    }
-    
-    /// 受け取ったファイルを、履歴に保存できる形(画像・URL・テキスト)にする
-    private static func itemProvider(for file: IntentFile) throws -> NSItemProvider
-    {
-        let data = file.data
-        
-        if let type = file.type, type.conforms(to: .image), let image = UIImage(data: data)
-        {
-            return NSItemProvider(object: image)
-        }
-        
-        if let text = String(data: data, encoding: .utf8), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.contains(where: { $0.isWhitespace }), let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
-            {
-                return NSItemProvider(object: url as NSURL)
-            }
-            
-            return NSItemProvider(object: text as NSString)
-        }
-        
-        if let image = UIImage(data: data)
-        {
-            return NSItemProvider(object: image)
-        }
-        
-        throw PasteboardError.unsupportedItem
     }
 }
