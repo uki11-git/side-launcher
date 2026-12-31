@@ -1,0 +1,3 @@
+[submodule "apps/Clip/Dependencies/Roxas"]
+	path = apps/Clip/Dependencies/Roxas
+	url = https://github.com/rileytestut/Roxas.git
