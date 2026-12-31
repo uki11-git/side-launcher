@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""MyClip 用のショートカット2本を作る。
+"""MyClip 用のショートカット「Save Clipping」を作る(1本だけ)。
 
-  Save Clipping.shortcut      … 手動用。クリップボードを取得 → MyClip に保存
-  MyClip Automation.shortcut  … 自動保存用。MyClip の「Clipboard Changed」通知を
-                                きっかけに、同じ2手順を実行するオートメーション付き
+クリップボードを取得 → MyClip に保存。手動でも実行でき、MyClip の
+「Clipboard Changed」通知をきっかけにした自動保存のオートメーションも含む。
 
 使い方:  python3 build_clip_shortcuts.py <チームID> [出力フォルダ]
 チームIDは Apple Developer Program の登録完了後に決まる10桁の英数字。
@@ -49,9 +48,6 @@ def base(acts, glyph):
 
 os.makedirs(OUT, exist_ok=True)
 
-manual = base(actions(), 61465)
-plistlib.dump(manual, open(os.path.join(OUT, "Save Clipping.shortcut"), "wb"), fmt=plistlib.FMT_BINARY)
-
 trig = uid()
 auto = base(actions(
     "MyClip の自動保存。\n"
@@ -68,5 +64,5 @@ auto["WFWorkflowTriggers"] = [{
 auto["WFWorkflowImportQuestions"] = [{
     "ParameterKey": "__enabled__", "Category": "Trigger", "TriggerUUID": trig,
     "Text": "このオートメーションをオンにしてください。追加した後、ショートカットを一回実行して MyClip へのアクセスを許可してください。"}]
-plistlib.dump(auto, open(os.path.join(OUT, "MyClip Automation.shortcut"), "wb"), fmt=plistlib.FMT_BINARY)
+plistlib.dump(auto, open(os.path.join(OUT, "Save Clipping.shortcut"), "wb"), fmt=plistlib.FMT_BINARY)
 print("ok", TEAM, os.listdir(OUT))
