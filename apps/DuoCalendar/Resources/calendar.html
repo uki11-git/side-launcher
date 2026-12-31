@@ -2694,7 +2694,7 @@ if (!inApp && window.claude?.hot?.ready) window.claude.hot.ready(start); else st
 
 <!-- ===== iPhone Duo の右端の列 =====
   右端に時計や電池が並ぶ列があるとき(閉じた状態・開いた横向き)は、その下の空いた所に
-  設定・表示の切り替え・今日・＋ を縦に並べる。列がないとき(開いた縦向きなど)は、今までどおり下の帯を使う。 -->
+  設定・表示の切り替え・今日・＋ を、列の下側にまとめて縦に並べる。列がないとき(開いた縦向きなど)は、今までどおり下の帯を使う。 -->
 <style>
 /* --sar: 右端の列の幅。--railtop: 列の上から、時計や電池の表示が終わる所まで(目安。実機に合わせて直す) */
 :root{--sar:env(safe-area-inset-right);--railtop:168px}
@@ -2741,7 +2741,7 @@ body.rail.railbusy #rail>*{pointer-events:none}
     if (want === on) return;
     on = want;
     document.body.classList.toggle("rail", on);
-    if (on) { rail.insertBefore(gear, rail.firstChild); rail.appendChild(dock); }
+    if (on) { rail.appendChild(gear); rail.appendChild(dock); } // 上から: 空き、設定、表示の切り替え、今日、＋
     else { gearHome.after(gear); dockHome.after(dock); }
     try { if (typeof window.__nudge === "function") window.__nudge(); } catch (e) { /* 描き直せなくても続ける */ }
   }
