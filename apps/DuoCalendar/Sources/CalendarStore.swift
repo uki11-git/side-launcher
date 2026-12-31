@@ -2,6 +2,7 @@ import EventKit
 import Observation
 import SwiftUI
 import UIKit
+import WidgetKit
 
 // MARK: - 画面の状態を表す小さな型
 
@@ -148,6 +149,8 @@ final class CalendarStore {
 
     init() {
         settings = AppSettings.load()
+        // ウィジェットが同じ設定(表示するカレンダー・色)を使えるよう、共有の置き場所に写しを置く
+        settings.saveShared()
         let t = D.day(Date())
         today = t
         shown = D.firstOfMonth(t)
@@ -193,6 +196,14 @@ final class CalendarStore {
                 }
             }
         }
+    }
+
+    /// アプリを離れるとき。予定や設定を変えたかもしれないので、ホーム画面のウィジェットを描き直してもらう
+    func wentBackground() {
+        saveWork?.cancel()
+        saveWork = nil
+        settings.save()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// ほかのアプリから戻ってきたとき
@@ -254,15 +265,22 @@ final class CalendarStore {
         pendingFrom = from
         pendingTo = to
         let store = ek
+        let snapshot = settings
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let list = CalendarStore.fetch(store, from: from, to: to)
+            // 画面で使う形にするところまで、裏で済ませる。
+            // 予定が多いと時間がかかり、メインの流れでやると、その間だけ画面の動きが止まるため
+            let infos = CalendarStore.makeCalendars(store, colors: snapshot.colors)
+            let built = CalendarStore.build(raw: list, calendars: infos, settings: snapshot)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 // 後から始めた読み込みがあれば、古い結果は使わない
                 if seq == self.loadSeq {
                     self.pendingFrom = nil
                     self.pendingTo = nil
-                    self.adopt(list, from: from, to: to)
+                    // 読んでいる間に、表示するカレンダーや色の設定が変わっていたら、今の設定で作り直す
+                    let same = CalendarStore.sameFilter(snapshot, self.settings)
+                    self.adopt(list, from: from, to: to, built: same ? built : nil)
                 }
                 then?()
             }
@@ -324,21 +342,50 @@ final class CalendarStore {
         return out
     }
 
-    private func adopt(_ list: [RawEvent], from: Date, to: Date) {
+    /// 読んだ予定を取り込む。built = 裏で作っておいた、画面で使う形(無ければ、ここで作る)
+    private func adopt(_ list: [RawEvent], from: Date, to: Date, built: Built? = nil) {
         raw = list
         loadedFrom = from
         loadedTo = to
-        var cache: [String: EKEvent] = [:]
-        cache.reserveCapacity(list.count)
-        for r in list {
-            cache[r.key] = r.ek
+        if let b = built {
+            ekCache = b.cache
+            calendars = b.calendars
+            apply(b)
+        } else {
+            refreshCalendars()
+            let b = CalendarStore.build(raw: list, calendars: calendars, settings: settings)
+            ekCache = b.cache
+            apply(b)
         }
-        ekCache = cache
-        refreshCalendars()
-        normalize()
     }
 
     private func refreshCalendars() {
+        calendars = CalendarStore.makeCalendars(ek, colors: settings.colors)
+    }
+
+    /// 予定を、画面で使う形にしたもの
+    private struct Built {
+        let calendars: [CalInfo]
+        let events: [CalEvent]
+        let holidays: Set<Int>
+        let laneOf: [String: Int]
+        let cache: [String: EKEvent]
+    }
+
+    private func apply(_ b: Built) {
+        events = b.events
+        holidays = b.holidays
+        laneOf = b.laneOf
+        contentVersion += 1
+    }
+
+    /// 予定の出し方に関わる設定(表示するカレンダー・仕事の切り替え・色)が同じか
+    private static func sameFilter(_ a: AppSettings, _ b: AppSettings) -> Bool {
+        a.hidden == b.hidden && a.work == b.work && a.always == b.always && a.calMode == b.calMode && a.colors == b.colors
+    }
+
+    /// カレンダーの一覧を作る。colors = このアプリの中だけの色。裏で呼んでもよい
+    private static func makeCalendars(_ ek: EKEventStore, colors: [String: String]) -> [CalInfo] {
         let list = ek.calendars(for: .event)
         var out: [CalInfo] = []
         for c in list {
@@ -347,7 +394,7 @@ final class CalendarStore {
             let cg: CGColor? = c.cgColor
             let base: UIColor = cg.map { UIColor(cgColor: $0) } ?? UIColor(hex: "#8e8e93")
             var shownColor = base
-            if let custom = settings.colors[c.calendarIdentifier] {
+            if let custom = colors[c.calendarIdentifier] {
                 shownColor = UIColor(hex: custom)
             }
             out.append(CalInfo(
@@ -358,7 +405,7 @@ final class CalendarStore {
                 writable: c.allowsContentModifications,
                 holiday: holiday))
         }
-        calendars = out
+        return out
     }
 
     // 仕事と、それ以外。カレンダーごとに「仕事」の印(settings.work)と「常に表示」の印(settings.always)を持ち、
@@ -376,12 +423,25 @@ final class CalendarStore {
         modeOn ? settings.calMode : .all
     }
 
-    /// 読んだままの予定を、設定(表示するカレンダー・色など)に合わせて、画面で使う形にする
+    /// 読んだままの予定を、今の設定に合わせて、画面で使う形にする(設定を変えたときに呼ぶ)
     private func normalize() {
+        apply(CalendarStore.build(raw: raw, calendars: calendars, settings: settings))
+    }
+
+    /// 読んだままの予定を、設定(表示するカレンダー・色など)に合わせて、画面で使う形にする。裏で呼んでもよい
+    private static func build(raw: [RawEvent], calendars: [CalInfo], settings: AppSettings) -> Built {
         let hidden = Set(settings.hidden)
         let work = Set(settings.work)
         let always = Set(settings.always)
-        let mode = calMode
+        // 仕事のカレンダーが 1 つも決まっていない間は、切り替えを使わない(modeOn と同じ決め方)
+        var mode: CalMode = .all
+        for id in settings.work {
+            if settings.always.contains(id) || settings.hidden.contains(id) { continue }
+            if calendars.contains(where: { $0.id == id }) {
+                mode = settings.calMode
+                break
+            }
+        }
         var infos: [String: CalInfo] = [:]
         for c in calendars {
             infos[c.id] = c
@@ -421,14 +481,21 @@ final class CalendarStore {
                 memo: r.memo,
                 rep: r.rep))
         }
-        events = out
         var days = Set<Int>()
         for e in out where e.holiday {
             days.insert(D.key(e.sd))
         }
-        holidays = days
-        laneOf = Arrange.allDayLanes(out)
-        contentVersion += 1
+        var cache: [String: EKEvent] = [:]
+        cache.reserveCapacity(raw.count)
+        for r in raw {
+            cache[r.key] = r.ek
+        }
+        return Built(
+            calendars: calendars,
+            events: out,
+            holidays: days,
+            laneOf: Arrange.allDayLanes(out),
+            cache: cache)
     }
 
     // MARK: - 予定を調べる
@@ -1235,7 +1302,8 @@ final class CalendarStore {
 
     /// duocal://open?day=<ミリ秒>&view=<week|day|list>
     func open(url: URL) {
-        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return }
+        // 日や表示の指定が無いとき(ウィジェットの地の部分を押したとき)は、今日のある月を出す
+        let items: [URLQueryItem] = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         var asked: Date? = nil
         if let text = items.first(where: { $0.name == "day" })?.value, let ms = Double(text), ms > 0 {
             asked = D.day(Date(timeIntervalSince1970: ms / 1000))

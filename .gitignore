@@ -5,6 +5,9 @@ Payload/
 *.xcodeproj
 .DS_Store
 apps/DuoCalendar/Info.plist
+apps/DuoCalendar/WidgetsInfo.plist
+apps/DuoCalendar/DuoCalendar.entitlements
+apps/DuoCalendar/DuoCalendarWidgets.entitlements
 apps/SideLauncher/SideLauncher.entitlements
 # Clip は XcodeGen を使わず、元のプロジェクトファイルをそのまま使うので、これだけは記録する
 !apps/Clip/Clip.xcodeproj

@@ -1,0 +1,399 @@
+import EventKit
+import SwiftUI
+import UIKit
+import WidgetKit
+
+// ウィジェットに出す予定を読むところと、どのウィジェットでも使う小さな道具。
+
+// MARK: - 予定
+
+/// 予定の入っているカレンダー
+struct WCalendar {
+    let identifier: String
+    let title: String
+    let isSubscribed: Bool
+}
+
+/// ウィジェットで使う予定 1 件
+struct WEvent {
+    let title: String
+    let startDate: Date
+    let endDate: Date
+    let isAllDay: Bool
+    let calendar: WCalendar
+    /// 予定の色("#rrggbb")。アプリで「このアプリだけの色」にしたカレンダーは、その色
+    let hex: String
+}
+
+enum WidgetLoader {
+    /// カレンダーを読む許可があるか(許可は、アプリを開いて行う)
+    static func canRead() -> Bool {
+        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+    }
+
+    /// 今日の前後の予定を読む(いちばん広いウィジェットでも足りる範囲)
+    static func load(around now: Date, settings: AppSettings) -> [WEvent] {
+        guard canRead() else { return [] }
+        let store = EKEventStore()
+        let today = D.day(now)
+        let from = D.addDays(today, -45)
+        let to = D.addDays(today, 75)
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
+        let found = store.events(matching: predicate)
+
+        var out: [WEvent] = []
+        out.reserveCapacity(found.count)
+        var calendars: [String: WCalendar] = [:]
+        var colors: [String: String] = [:]
+        for e in found {
+            let startDate: Date? = e.startDate
+            let endDate: Date? = e.endDate
+            let calendar: EKCalendar? = e.calendar
+            guard let s = startDate, let en = endDate, let c = calendar else { continue }
+            let id = c.calendarIdentifier
+            if calendars[id] == nil {
+                calendars[id] = WCalendar(identifier: id, title: c.title, isSubscribed: c.isSubscribed)
+                let cg: CGColor? = c.cgColor
+                let base: String = cg.map { UIColor(cgColor: $0).hexString } ?? "#8e8e93"
+                colors[id] = settings.colors[id] ?? base
+            }
+            guard let info = calendars[id] else { continue }
+            let titleText: String? = e.title
+            out.append(WEvent(
+                title: titleText ?? "",
+                startDate: s,
+                endDate: max(s, en),
+                isAllDay: e.isAllDay,
+                calendar: info,
+                hex: colors[id] ?? "#8e8e93"))
+        }
+        out.sort { p, q in
+            if p.startDate != q.startDate { return p.startDate < q.startDate }
+            return p.endDate < q.endDate
+        }
+        return out
+    }
+}
+
+// MARK: - 表示の予定表(いつ、何を出すか)
+
+struct DuoEntry: TimelineEntry {
+    let date: Date
+    let events: [WEvent]
+    let settings: AppSettings
+    let canRead: Bool
+    /// ウィジェットの大きさ
+    let size: CGSize
+}
+
+struct DuoProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DuoEntry {
+        DuoEntry(date: Date(), events: [], settings: AppSettings(), canRead: true, size: context.displaySize)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (DuoEntry) -> Void) {
+        let now = Date()
+        let settings = AppSettings.loadShared()
+        let entry = DuoEntry(
+            date: now,
+            events: WidgetLoader.load(around: now, settings: settings),
+            settings: settings,
+            canRead: WidgetLoader.canRead(),
+            size: context.displaySize)
+        completion(entry)
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DuoEntry>) -> Void) {
+        let now = Date()
+        let settings = AppSettings.loadShared()
+        let canRead = WidgetLoader.canRead()
+        let events = WidgetLoader.load(around: now, settings: settings)
+
+        // これから 1 時間ぶんの表示を先に作っておく。
+        // 5 分ごと(今の時刻の線を進める)と、予定の始まり・終わり、日付の変わり目で表示を変える
+        let horizon = now.addingTimeInterval(3600)
+        var times: [Date] = [now]
+        let step: TimeInterval = 300
+        var t = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / step).rounded(.down) * step + step)
+        while t < horizon {
+            times.append(t)
+            t = t.addingTimeInterval(step)
+        }
+        for e in events {
+            if e.startDate > now && e.startDate < horizon {
+                times.append(e.startDate.addingTimeInterval(1))
+            }
+            if e.endDate > now && e.endDate < horizon {
+                times.append(e.endDate.addingTimeInterval(1))
+            }
+        }
+        let midnight = D.addDays(D.day(now), 1)
+        if midnight < horizon {
+            times.append(midnight.addingTimeInterval(1))
+        }
+        times.sort()
+
+        var entries: [DuoEntry] = []
+        var last: Date? = nil
+        for time in times {
+            if let l = last, time.timeIntervalSince(l) < 20 {
+                continue
+            }
+            last = time
+            entries.append(DuoEntry(date: time, events: events, settings: settings, canRead: canRead, size: context.displaySize))
+            if entries.count >= 40 {
+                break
+            }
+        }
+        completion(Timeline(entries: entries, policy: .after(horizon)))
+    }
+}
+
+// MARK: - ウィジェットを組み立てるときの材料
+
+struct WEnv {
+    /// 表示の上での「今」
+    let now: Date
+    let today: Date
+    let tomorrow: Date
+    /// 読んである予定(表示しないカレンダーのものも含む)
+    let events: [WEvent]
+    let settings: AppSettings
+    /// 表示しないカレンダー
+    let hidden: Set<String>
+    /// ウィジェットの大きさ
+    let width: Double
+    let height: Double
+    let dark: Bool
+    /// 画面の倍率
+    let scale: Double
+
+    init(entry: DuoEntry, dark: Bool, scale: Double) {
+        now = entry.date
+        today = D.day(entry.date)
+        tomorrow = D.addDays(D.day(entry.date), 1)
+        events = entry.events
+        settings = entry.settings
+        hidden = Set(entry.settings.hidden)
+        width = Double(entry.size.width)
+        height = Double(entry.size.height)
+        self.dark = dark
+        self.scale = scale
+    }
+
+    /// a から b までにかかる予定(表示しないカレンダーのものは除く)
+    func between(_ a: Date, _ b: Date) -> [WEvent] {
+        events.filter { $0.startDate < b && $0.endDate >= a && !hidden.contains($0.calendar.identifier) }
+    }
+
+    /// 今日の中での時刻(時の小数)。今日より前は 0、明日以降は 24
+    func hours(_ d: Date) -> Double {
+        if d <= today { return 0 }
+        if d >= tomorrow { return 24 }
+        return D.hours(d)
+    }
+
+    /// アプリを開く先。day = 開く日、view = 開く表示("week"・"day"・"list"。nil は月)
+    func appURL(day: Date? = nil, view: String? = nil) -> URL? {
+        var text = "duocal://open"
+        var parts: [String] = []
+        if let d = day {
+            let ms = Int64((d.timeIntervalSince1970 * 1000).rounded())
+            parts.append("day=" + String(ms))
+        }
+        if let v = view {
+            parts.append("view=" + v)
+        }
+        if !parts.isEmpty {
+            text += "?" + parts.joined(separator: "&")
+        }
+        return URL(string: text)
+    }
+}
+
+// MARK: - どのウィジェットでも使う色と道具
+
+enum WK {
+    static let BG = WColor("#ffffff", "#1c1c1e")
+    static let INK = WColor("#1c1c1e", "#ffffff")
+    static let SUB = WColor("#6e6e73", "#a0a0a6")
+    /// アプリの基調色と同じ青
+    static let MAIN = WColor("#1f6fd6", "#4c8dff")
+    static let SUN = WColor("#d2333a", "#ff7177")
+    static let SAT = WColor("#2f5bd0", "#8ea8ff")
+    static let LINE = WColor("#ececf0", "#36363a")
+    /// 今の時刻の線: 基調色の青に、細いふち。ふちは地の色で、予定の色の上でも線を見分けられるようにする
+    static let NOW = MAIN
+    static let NOW_EDGE = BG
+    static let NOW_EDGE_W: Double = 0.5
+
+    static let DAY_NAMES: [String] = ["日", "月", "火", "水", "木", "金", "土"]
+
+    /// "#rrggbb" → 赤・緑・青(0〜255)
+    static func rgbOf(_ hex: String) -> [Double] {
+        let c = UIColor(hex: hex).rgba
+        return [Double(c.r) * 255, Double(c.g) * 255, Double(c.b) * 255]
+    }
+
+    static func hexOf(_ rgb: [Double]) -> String {
+        let part: (Double) -> Int = { Int(max(0, min(255, $0)).rounded()) }
+        guard rgb.count >= 3 else { return "#8e8e93" }
+        return String(format: "#%02x%02x%02x", part(rgb[0]), part(rgb[1]), part(rgb[2]))
+    }
+
+    /// 明るさ(0〜255)
+    static func brightness(_ hex: String) -> Double {
+        let c = rgbOf(hex)
+        return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+    }
+
+    /// 白に近づける(k = 0〜1)
+    static func lighten(_ hex: String, _ k: Double) -> String {
+        hexOf(rgbOf(hex).map { $0 + (255 - $0) * k })
+    }
+
+    /// 黒に近づける(k = 0〜1)
+    static func darken(_ hex: String, _ k: Double) -> String {
+        hexOf(rgbOf(hex).map { $0 * (1 - k) })
+    }
+
+    /// 予定の色。黒に近い色は、ダークでは明るくして見えるようにする
+    static func colorOf(_ e: WEvent, _ alpha: Double = 1) -> WColor {
+        let hex = e.hex
+        let darkHex = brightness(hex) < 70 ? lighten(hex, 0.4) : hex
+        return WColor(hex, darkHex, alpha: alpha)
+    }
+
+    /// 色の上に書く文字の色
+    static func inkOn(_ hex: String) -> WColor {
+        WColor(brightness(hex) > 165 ? "#1c1c1e" : "#ffffff")
+    }
+
+    /// 地の上に文字として出す予定の色。明るい色はライトで濃く、暗い色はダークで明るくして読めるようにする
+    static func inkOf(_ e: WEvent, _ alpha: Double = 1) -> WColor {
+        let hex = e.hex
+        let b = brightness(hex)
+        return WColor(b > 150 ? darken(hex, 0.3) : hex, b < 110 ? lighten(hex, 0.45) : hex, alpha: alpha)
+    }
+
+    /// 祝日のカレンダーか(アプリ本体と同じ見分け方)
+    static func isHoliday(_ c: WCalendar) -> Bool {
+        c.title.contains("祝日") || (c.isSubscribed && c.title.range(of: "holiday", options: .caseInsensitive) != nil)
+    }
+
+    /// 令和の年(1 年は「元」)
+    static func reiwa(_ y: Int) -> String {
+        y - 2018 == 1 ? "元" : String(y - 2018)
+    }
+
+    /// "9:05"
+    static func clock(_ d: Date) -> String {
+        let c = D.cal.dateComponents([.hour, .minute], from: d)
+        let h = c.hour ?? 0
+        let m = c.minute ?? 0
+        return String(h) + ":" + (m < 10 ? "0" + String(m) : String(m))
+    }
+
+    static func title(_ e: WEvent) -> String {
+        e.title.isEmpty ? "(名前なし)" : e.title
+    }
+
+    /// 半角の文字か(幅の目安に使う)
+    static func isHalf(_ u: Unicode.Scalar) -> Bool {
+        (u.value >= 0x20 && u.value <= 0x7e) || (u.value >= 0xff61 && u.value <= 0xff9f)
+    }
+
+    /// 文字の幅の目安(半角は 0.62 文字ぶん)
+    static func textWidth(_ text: String, _ size: Double) -> Double {
+        var n: Double = 0
+        for u in text.unicodeScalars {
+            n += isHalf(u) ? 0.62 : 1
+        }
+        return n * size
+    }
+
+    /// 幅に入る所までで切る(「…」は付けない)
+    static func fitText(_ text: String, _ size: Double, _ width: Double) -> String {
+        var out = String.UnicodeScalarView()
+        var used: Double = 0
+        for u in text.unicodeScalars {
+            let w = (isHalf(u) ? 0.62 : 1) * size
+            if used + w > width + 0.01 { break }
+            out.append(u)
+            used += w
+        }
+        return String(out)
+    }
+
+    // 部品
+
+    /// 1 行の文字を足す
+    @discardableResult
+    static func addText(_ parent: WNode, _ text: String, _ font: WFont, _ color: WColor) -> WNode {
+        let t = parent.addText(text)
+        t.font = font
+        t.textColor = color
+        t.lineLimit = 1
+        return t
+    }
+
+    /// 大きさを決めた箱を足す
+    @discardableResult
+    static func addBox(_ parent: WNode, _ width: Double, _ height: Double, _ color: WColor? = nil, _ radius: Double = 0) -> WNode {
+        let s = parent.addStack()
+        s.size = WSize(width, height)
+        if let c = color {
+            s.backgroundColor = c
+        }
+        if radius > 0 {
+            s.cornerRadius = radius
+        }
+        return s
+    }
+
+    /// 大きさを決めた箱の、上下左右のまんなかに文字を置く(丸の中の日付、色の札の中の予定名など)
+    @discardableResult
+    static func addCenterText(_ parent: WNode, _ width: Double, _ height: Double, _ text: String, _ font: WFont, _ color: WColor, _ background: WColor? = nil, _ radius: Double = 0) -> WNode {
+        let box = addBox(parent, width, height, background, radius)
+        box.layoutHorizontally()
+        box.centerAlignContent()
+        return addText(box, text, font, color)
+    }
+
+    /// 幅と高さを決めた場所に、文字を左寄せ(right なら右寄せ)で置く。
+    /// 縦並びの入れ物に、幅いっぱいの見えない「ものさし」を先に入れて、その下に文字を置く
+    @discardableResult
+    static func addFlushText(_ parent: WNode, _ width: Double, _ height: Double, _ text: String, _ font: WFont, _ color: WColor, right: Bool = false, top: Bool = false, lines: Int = 0, minScale: Double = 0) -> WNode {
+        let box = addBox(parent, width, height)
+        box.layoutHorizontally()
+        if !top {
+            box.centerAlignContent()
+        }
+        let col = box.addStack()
+        col.layoutVertically()
+        if right {
+            col.bottomAlignContent()
+        }
+        addBox(col, width, 0.5)
+        let t = addText(col, text, font, color)
+        if lines > 0 {
+            t.lineLimit = lines
+        }
+        if minScale > 0 {
+            t.minimumScaleFactor = minScale
+        }
+        return t
+    }
+
+    /// 文字だけのウィジェット(案内や、うまく作れなかったときの知らせ)
+    static func message(_ text: String, url: URL?) -> WNode {
+        let w = WNode.listWidget()
+        w.backgroundColor = BG
+        w.setPadding(14, 14, 14, 14)
+        w.url = url
+        let t = w.addText(text)
+        t.font = WFont.systemFont(11)
+        t.textColor = INK
+        return w
+    }
+}

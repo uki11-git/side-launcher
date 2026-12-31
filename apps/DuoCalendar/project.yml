@@ -11,6 +11,15 @@ targets:
     sources:
       - Sources
     scheme: {}
+    dependencies:
+      # ホーム画面のウィジェット。アプリの中に入れて配る
+      - target: DuoCalendarWidgets
+    entitlements:
+      path: DuoCalendar.entitlements
+      properties:
+        # アプリとウィジェットで設定(表示するカレンダー・色)を共有する置き場所
+        com.apple.security.application-groups:
+          - group.com.uki11.duocalendar
     info:
       path: Info.plist
       properties:
@@ -41,7 +50,44 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.uki11.duocalendar
         PRODUCT_NAME: DuoCalendar
-        MARKETING_VERSION: "0.2"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.3"
+        CURRENT_PROJECT_VERSION: "3"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
+
+  # ホーム画面のウィジェット(以前は Scriptable のスクリプトだったものを、アプリの部品として作り直したもの)
+  DuoCalendarWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      # 日付・色・予定・設定の型は、アプリ本体と同じものを使う
+      - path: Sources/Support.swift
+      - path: Sources/Model.swift
+      - path: Sources/Settings.swift
+    info:
+      path: WidgetsInfo.plist
+      properties:
+        CFBundleDisplayName: Duoカレンダー
+        CFBundlePackageType: "XPC!"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCalendarsFullAccessUsageDescription: ウィジェットにカレンダーの予定を表示するために使います。
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: DuoCalendarWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.uki11.duocalendar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.uki11.duocalendar.widgets
+        PRODUCT_NAME: DuoCalendarWidgets
+        # 版の番号は、アプリ本体と同じにする
+        MARKETING_VERSION: "0.3"
+        CURRENT_PROJECT_VERSION: "3"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES

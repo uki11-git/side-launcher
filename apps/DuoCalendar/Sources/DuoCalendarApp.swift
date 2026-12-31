@@ -131,6 +131,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, new in
             if new == .active {
                 store.becameActive()
+            } else if new == .background {
+                store.wentBackground()
             }
         }
         .onChange(of: store.panel?.eventKey) { _, key in

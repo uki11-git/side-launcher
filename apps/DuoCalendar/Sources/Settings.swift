@@ -221,5 +221,37 @@ struct AppSettings: Codable, Equatable {
     func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
         try? data.write(to: AppSettings.fileURL, options: .atomic)
+        // ウィジェットからも読めるよう、共有の置き場所にも同じものを置く
+        if let shared = AppSettings.sharedURL {
+            try? data.write(to: shared, options: .atomic)
+        }
+    }
+
+    // MARK: ウィジェットとの共有
+
+    /// アプリとウィジェットの両方から読める置き場所(App Group)の名前
+    static let groupID = "group.com.uki11.duocalendar"
+
+    /// 共有の置き場所にある設定ファイル。置き場所を使えないとき(署名に App Group が入っていないとき)は nil
+    static var sharedURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
+            .appendingPathComponent("calendar-app-settings.json")
+    }
+
+    /// 共有の置き場所に、今の設定の写しを置く
+    func saveShared() {
+        guard let shared = AppSettings.sharedURL,
+              let data = try? JSONEncoder().encode(self) else { return }
+        try? data.write(to: shared, options: .atomic)
+    }
+
+    /// ウィジェットが使う設定を読む。共有の置き場所に無ければ、既定の設定
+    static func loadShared() -> AppSettings {
+        guard let shared = sharedURL,
+              let data = try? Data(contentsOf: shared),
+              let value = try? JSONDecoder().decode(AppSettings.self, from: data) else {
+            return AppSettings()
+        }
+        return value
     }
 }
