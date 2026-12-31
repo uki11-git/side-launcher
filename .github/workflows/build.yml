@@ -4,6 +4,11 @@ on:
   push:
   workflow_dispatch:
 
+# 同じブランチに新しい変更が入ったら、古い順番待ち・実行中のビルドは自動で取り消す
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     # iPhone Duo の画面を端まで使うには、Xcode 27.1 以降でのビルドが必要(xcode-27)。
