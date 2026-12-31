@@ -48,7 +48,10 @@ struct LayoutMetrics: Equatable {
         topInset = insets.top
     }
 
-    var hasRail: Bool { railWidth > 0 }
+    /// 列に自分のボタンを並べるか。列があっても、縦が足りないとき(閉じた状態を横向きにしたときなど)は並べず、下の帯を使う
+    var hasRail: Bool {
+        railWidth > 0 && fullHeight - topInset - railTopReserve - bottomInset >= 410
+    }
 
     /// iPhone Duo を開いた横向きなど、右側に「その日の予定」を並べられる広さか
     /// (ふつうの iPhone の横向きは高さが足りないので対象外)
