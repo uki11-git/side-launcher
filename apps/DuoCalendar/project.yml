@@ -1,0 +1,44 @@
+name: DuoCalendar
+options:
+  bundleIdPrefix: com.uki11
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  DuoCalendar:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Resources
+    scheme: {}
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Duoカレンダー
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        NSCalendarsFullAccessUsageDescription: カレンダーの予定を表示・追加・編集・削除するために使います。
+        NSCalendarsUsageDescription: カレンダーの予定を表示・追加・編集・削除するために使います。
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: com.uki11.duocalendar
+            CFBundleURLSchemes:
+              - duocal
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.uki11.duocalendar
+        PRODUCT_NAME: DuoCalendar
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"

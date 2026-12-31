@@ -1,5 +1,7 @@
 build/
+build.log
 Payload/
 *.ipa
 *.xcodeproj
 .DS_Store
+apps/DuoCalendar/Info.plist

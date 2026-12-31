@@ -7,6 +7,13 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [SideLauncher, DuoCalendar]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
 
@@ -21,9 +28,10 @@ jobs:
 
       - name: Build (unsigned)
         run: |
+          set -o pipefail
           xcodebuild \
-            -project SideLauncher.xcodeproj \
-            -scheme SideLauncher \
+            -project ${{ matrix.app }}.xcodeproj \
+            -scheme ${{ matrix.app }} \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -31,16 +39,21 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build | tee build.log | grep -E "error:|warning: unre|BUILD|\*\* " || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Show errors
+        if: failure()
+        run: grep -n -E "error:" build.log | head -60 || tail -60 build.log
 
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/SideLauncher.app Payload/
-          zip -qry SideLauncher.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/${{ matrix.app }}.app Payload/
+          zip -qry ${{ matrix.app }}.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: SideLauncher-ipa
-          path: SideLauncher.ipa
+          name: ${{ matrix.app }}-ipa
+          path: apps/${{ matrix.app }}/${{ matrix.app }}.ipa

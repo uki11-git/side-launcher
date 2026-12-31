@@ -1,0 +1,2694 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>月カレンダー アプリ画面のデザイン</title>
+<meta name="claude:search" content="スマートフォン向けのカレンダーアプリの試作。月・週の時間割・予定リストを切り替えて見られ、指で左右に引くと月がすべるように切り替わる。日付をタップすると下からシートが出てその日の予定が並び、予定の詳細表示、繰り返し・場所・メモつきの追加、編集、削除ができる。設定で文字の大きさや表示するカレンダーを選べる。このページの予定はすべて見本のデータ。予定表、スケジュール帳のモックアップ。">
+<style>
+:root{--fm:10px;--fs:15px;--fw:11px;--fd:13px;--fl:15px;--bg:#fff;--ink:#1c1c1e;--sub:#6e6e73;--line:#e3e3e8;--other:#f1f1f3;--teal:#1f6fd6;--tealbg:rgba(31,111,214,.10);--sun:#d2333a;--sat:#2f5bd0;--sheet:#fff;--chip:#f1f1f4;--red:#e0392b;--nowedge:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--ink:#fff;--sub:#98989d;--line:#3a3a3c;--other:#2a2a2d;--teal:#4c8dff;--tealbg:rgba(76,141,255,.24);--sun:#f0565b;--sat:#7191f0;--sheet:#2c2c2e;--chip:#3a3a3c;--nowedge:#1c1c1e}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+[hidden]{display:none!important}
+/* 画面の端まで使う(下のホームバーのあたりも余白にしない)。上と左右は、切り欠きなどをよける */
+#app{position:fixed;left:0;top:0;right:0;bottom:0;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);display:flex;flex-direction:column;overflow:hidden;transition:padding-right .28s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>
+// うまく動かないときに、理由を画面に出す
+window.addEventListener("unhandledrejection", function (e) { window.onerror((e.reason && e.reason.message) || String(e.reason), "", 0); });
+window.onerror = function (msg, src, line) {
+  var b = document.getElementById("oops") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "oops" }));
+  b.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:99;background:#e0392b;color:#fff;font:13px/1.5 -apple-system,sans-serif;padding:10px 12px;border-radius:10px;white-space:pre-wrap";
+  b.textContent = "エラー: " + msg + " (" + line + "行目)";
+};
+</script>
+<script>/*__BOOT__*/</script>
+</head>
+<body>
+<div id="app">
+<div id="bgimg"></div><div id="bgshade"></div><div id="bgwhite"></div>
+<style>
+/* 背景の写真。写真の上に「シャドウ(黒い幕)」を重ね、その濃さを%で決める */
+#bgimg,#bgshade,#bgwhite{position:absolute;inset:0;z-index:-1;pointer-events:none}
+#bgimg{background-size:cover;background-position:center}
+#bgshade{background:#000;opacity:0}
+#bgwhite{background:#fff;opacity:0}
+/* 写真があるときは、カレンダーの面を透かして、文字の色を写真に合わせる(下から出る画面はそのまま) */
+#app.photo .top,#app.photo .pane,#app.photo .sample{--bg:rgba(255,255,255,.2);--ink:#fff;--sub:rgba(255,255,255,.8);--line:rgba(255,255,255,.3);--other:rgba(0,0,0,.24);--chip:rgba(255,255,255,.18);--tealbg:rgba(31,111,214,.42);--sun:#ff9a9d;--sat:#a9c0ff;color:var(--ink);text-shadow:0 1px 2px rgba(0,0,0,.55)}
+#app.photo.inkdark .top,#app.photo.inkdark .pane,#app.photo.inkdark .sample{--bg:rgba(255,255,255,.6);--ink:#1c1c1e;--sub:rgba(0,0,0,.66);--line:rgba(0,0,0,.2);--other:rgba(255,255,255,.3);--chip:rgba(255,255,255,.4);--tealbg:rgba(31,111,214,.22);--sun:#c4222a;--sat:#2449b8;text-shadow:0 1px 2px rgba(255,255,255,.6)}
+#app.photo .bar,#app.photo .blk,#app.photo .today .num,#app.photo .wday.today b{text-shadow:none}
+#app.photo .bar.timed{text-shadow:0 1px 2px rgba(0,0,0,.55)}
+#app.photo .blk{background:color-mix(in srgb,var(--c) 45%,rgba(0,0,0,.5));color:#fff}
+#app.photo.inkdark .bar.timed{text-shadow:0 1px 2px rgba(255,255,255,.6)}
+/* 写真の上の時刻つき予定(月表示)に、半透明の板を敷く(設定 plate。濃さは plateAlpha → --pa)。文字が白のときは暗い板、黒のときは白い板 */
+#app.photo.plate #vMonth .bar.timed{background:rgba(0,0,0,var(--pa,.7));text-shadow:none;margin:0 1px}
+#app.photo.plate.inkdark #vMonth .bar.timed{background:rgba(255,255,255,var(--pa,.7))}
+#app.photo.inkdark .blk{background:color-mix(in srgb,var(--c) 32%,rgba(255,255,255,.75));color:#1c1c1e}
+#app.photo .todaybtn{color:var(--ink);background:var(--chip)}
+#app.photo .lday{background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);margin:0 -6px;padding-left:12px;border-radius:10px}
+#app.photo.inkdark .lday{background:rgba(255,255,255,.5)}
+#app.photo .lday.today b{color:var(--ink)}
+/* 設定画面の中の、背景の欄 */
+.bgprev{position:relative;height:150px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--chip);display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:13px}
+.bgprev .im,.bgprev .sh,.bgprev .wh{position:absolute;inset:0;background-size:cover;background-position:center}
+.bgprev .sh{background:#000}
+.bgprev .wh{background:#fff}
+.shrow.blend input{background:linear-gradient(90deg,var(--chip),var(--teal))}
+/* 写真を設定しているときは、見本を上に固定する(下の設定を動かしながら、見え方を確かめられる)。--sh は見出し(とタブ)の高さ */
+.bgstick.on{position:sticky;top:var(--sh,38px);z-index:3;background:var(--sheet);margin:0 -18px 4px;padding:2px 18px 10px;border-bottom:1px solid var(--line)}
+.bgstick.on h3{margin-top:8px}
+.bgprev .pv{position:absolute;inset:0;display:grid;gap:0 2px;padding:6px 5px;font-size:10px;font-weight:600;line-height:15px;align-content:start}
+.bgprev .pv b{display:block;text-align:center;font-size:12px;font-weight:500;margin-bottom:2px}
+.bgprev .pv span{display:block;margin:0 1px 1.5px;border-radius:3px;padding:0 3px;white-space:nowrap;overflow:hidden}
+.bgprev .pv .so{background:var(--c);color:#fff;text-shadow:none}
+.bgprev .pv .ti{position:relative;padding-left:9px}
+.bgprev .pv .ti::before{content:"";position:absolute;left:2px;top:5px;width:5px;height:5px;border-radius:3px;background:var(--c)}
+.bgpair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bgpair p{margin:0 0 3px;text-align:center;font-size:12px;color:var(--sub)}
+.bgpair .bgprev{height:130px}
+.shrow.white input{background:linear-gradient(90deg,rgba(255,255,255,.05),#fff);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.bgprev .tx{position:absolute;left:14px;top:12px;font-size:22px;font-weight:700}
+.bgprev .mini{position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;font-size:11px;font-weight:600}
+.bgprev .mini span{border-radius:3px;padding:1px 4px;color:#fff;white-space:nowrap;overflow:hidden}
+.bgbtns{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+.bgbtns button,.bgbtns label{flex:1;min-width:120px;height:40px;border-radius:10px;background:var(--chip);font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;cursor:pointer}
+.bgbtns .main{background:var(--teal);color:#fff}
+.bgbtns .del{color:var(--red)}
+.bgbtns input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.shrow{display:grid;grid-template-columns:1fr 52px;align-items:center;gap:10px;padding:6px 0}
+.shrow input{-webkit-appearance:none;appearance:none;width:100%;height:26px;border-radius:13px;background:linear-gradient(90deg,rgba(0,0,0,.04),rgba(0,0,0,.9));margin:0;box-shadow:inset 0 0 0 1px var(--line)}
+.shrow input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:13px;background:#fff;border:1px solid rgba(0,0,0,.18);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.shrow b{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+
+<style>
+.top{display:flex;align-items:center;gap:4px;padding:8px 10px 6px;min-height:52px}
+/* 見出しの文字と設定ボタンは大きめ。帯の高さ(52px)は変えないので、カレンダーの位置は動かない */
+#title{font-size:30px;line-height:38px;height:38px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-align:left;white-space:nowrap}
+#title small{font-size:16px;font-weight:500;color:var(--sub);margin-left:6px}
+#title i{font-style:normal;font-size:13px;color:var(--sub);margin-left:4px}
+.gear:active{background:var(--chip)}
+.todaybtn{flex:none;white-space:nowrap;font-size:13px;font-weight:600;color:var(--teal)}
+/* 設定ボタンは画面の右端いっぱいに寄せる(右の余白 10px のうち 8px ぶん外へ出す。切り替えボタンを上に置いたとき、場所をゆずるため) */
+.gear{flex:none;width:44px;height:44px;border-radius:22px;color:var(--ink);display:flex;align-items:center;justify-content:center;margin:-3px -8px -3px 4px}
+.seg{display:flex;flex:none;width:138px;margin-right:2px}
+.seg button{flex:1;font-size:11.5px;white-space:nowrap}
+/* 幅の狭い画面では、見出しの年を省いて切り替えの場所を空ける(年は「12月▼」を押すと分かる) */
+
+
+.sample{position:absolute;left:10px;bottom:58px;z-index:1;font-size:10px;color:var(--sub);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:1px 6px;white-space:nowrap;pointer-events:none}
+/* ガラス調のボタン: 月・週・リストの切り替え、今日、＋ */
+:root{--gl:rgba(223,233,234,.05);--hi:rgba(255,255,255,.9);--lo:rgba(255,255,255,.14);--ed:rgba(0,0,0,.14);--gsh:rgba(0,0,0,.12);--gin:rgba(11,42,44,.12);--thumb:rgba(255,255,255,.26);--halo:rgba(255,255,255,.9)}
+@media (prefers-color-scheme:dark){:root{--gl:rgba(255,255,255,.03);--hi:rgba(255,255,255,.4);--lo:rgba(255,255,255,.08);--ed:rgba(0,0,0,.5);--gsh:rgba(0,0,0,.4);--gin:rgba(255,255,255,.12);--thumb:rgba(255,255,255,.12);--halo:rgba(0,0,0,.85)}}
+#app.photo{--gl:rgba(255,255,255,.1);--hi:rgba(255,255,255,.6);--lo:rgba(255,255,255,.2);--ed:rgba(0,0,0,.35);--gin:rgba(255,255,255,.2);--thumb:rgba(255,255,255,.3)}
+.seg,.todaybtn,#fab{position:relative;border:0;background:linear-gradient(160deg,var(--lo),transparent 42%,transparent 62%,var(--lo)),var(--gl);-webkit-backdrop-filter:blur(2.5px) saturate(1.6);backdrop-filter:blur(2.5px) saturate(1.6);box-shadow:inset 1.5px 1.5px 1px -.5px var(--hi),inset -1.5px -1.5px 1px -.5px var(--hi),inset 0 -6px 12px -6px var(--gin),0 0 0 .5px var(--ed),0 6px 18px var(--gsh)}
+.seg{height:34px;border-radius:17px;padding:3px;background-color:transparent}
+.seg button{position:relative;height:auto;border-radius:14px;color:var(--ink);font-weight:700}
+.seg button.on{color:var(--teal)}
+.seg::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/4);border-radius:14px;transform:translateX(calc(var(--i,0)*100%));transition:transform .38s cubic-bezier(.3,1.35,.5,1);background:var(--thumb);box-shadow:inset 1px 1px 1px -.5px var(--hi),inset -1px -1px 1px -.5px var(--hi),0 1px 6px rgba(0,0,0,.14)}
+.todaybtn{height:34px;border-radius:17px;padding:0 14px;margin-left:6px;transition:transform .25s cubic-bezier(.2,.85,.25,1)}
+.todaybtn:active,#fab:active{transform:scale(1.08)}
+#app.photo .seg button.on,#app.photo .todaybtn{color:var(--ink)}
+#app.photo .todaybtn{background:linear-gradient(160deg,var(--lo),transparent 42%,transparent 62%,var(--lo)),var(--gl)}
+</style>
+<header class="top">
+  <button id="title" aria-label="年月を選ぶ">読み込み中…</button>
+  <button class="gear" id="openSet" aria-label="設定"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 12h1.5M11 12h9M4 17h10M19.5 17h.5"/><circle cx="15.7" cy="7" r="2.3"/><circle cx="8.2" cy="12" r="2.3"/><circle cx="16.7" cy="17" r="2.3"/></svg></button>
+</header>
+<span class="sample" id="sampleTag">見本の予定</span>
+
+<style>
+.wd{display:grid;grid-template-columns:repeat(7,1fr);padding:0 2px;border-bottom:1px solid var(--line)}
+.wd div{text-align:center;font-size:11px;color:var(--sub);padding:3px 0 4px}
+.wd .sun{color:var(--sun)}.wd .sat{color:var(--sat)}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column}
+#grid{flex:1;min-height:0;overflow:hidden;position:relative;touch-action:pan-y}
+#track{display:flex;width:300%;height:100%;transform:translate3d(-33.3333%,0,0);will-change:transform;backface-visibility:hidden}
+.month{width:33.3333%;height:100%;display:flex;flex-direction:column;padding:0 2px}
+.week{flex:1;position:relative;border-bottom:1px solid var(--line);min-height:0;overflow:hidden}
+.cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,1fr)}
+.cell{position:relative;display:flex;justify-content:center;align-items:flex-start;padding-top:3px}
+/* 月の切り替わりの見せ方(設定 otherMonth)
+   badge = 地の色・日付の色は変えず、月が替わる日(1日)だけ「1/1」の札にする(文字の大きさはほかの日付と同じ)
+   gray  = ほかの月の日を、薄いグレーの地＋薄い数字にする(#app.ogray)。地は、以前のグレー(--other)より薄い
+   both  = 札とグレーの両方 / none = どちらも出さない。設定画面では、札とグレーを別々に入り切りする */
+:root{--other2:#f7f7f9}
+@media (prefers-color-scheme:dark){:root{--other2:#242427}}
+#app.ogray .cell.other{background:var(--other2)}
+#app.photo.ogray .cell.other{background:var(--other)}
+#app.ogray .cell.other .num{color:var(--sub);opacity:.6}
+#app.ogray .cell.other.first .num{opacity:1}
+#app.ogray .cell.other.sel{background:var(--selbg)}
+.cell.first:not(.today) .num{padding:0 6px;background:var(--ink);color:var(--bg)!important;font-weight:700}
+#app.photo .cell.first:not(.today) .num{background:#fff;color:#1c1c1e!important}
+#app.photo.inkdark .cell.first:not(.today) .num{background:#1c1c1e;color:#fff!important}
+.cell.first.today .num{padding:0 6px}
+/* 押した日は、マスの地を淡い水色にする。今日は、日付の印だけで示す(丸か、角丸の四角。設定 todayMark)。
+   役割を分けてあるので、今日を押したときも両方がそのまま見える */
+:root{--selbg:#e6f0fd}
+@media (prefers-color-scheme:dark){:root{--selbg:#1b2f4f}}
+.cell.sel{background:var(--selbg)}
+#app.photo .cell.sel{background:rgba(110,180,255,.5)}
+.num{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;font-size:13px;margin-top:2px}
+.sun .num,.hol .num{color:var(--sun)}.sat .num{color:var(--sat)}
+.today .num{background:var(--teal);color:#fff!important;font-weight:700}
+/* 今日の印は、円だけひと回り大きくする(文字の大きさは、ほかの日付と同じ) */
+.cell.today .num{min-width:25px;height:25px;line-height:25px;border-radius:13px;margin-top:-1px}
+#app.tsq .cell.today .num{min-width:29px;border-radius:7px}
+.bars{position:absolute;left:0;right:0;top:28px;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:var(--rh,calc(var(--fm)*1.5));row-gap:var(--rg,1.5px);pointer-events:none}
+.bar{margin:0 1px;border-radius:3px;font-size:var(--fm);line-height:var(--rh,calc(var(--fm)*1.5));font-weight:600;padding:0 3px;white-space:nowrap;overflow:hidden;color:#fff;background:var(--c)}
+.bar.dark{color:#1c1c1e}
+/* 時刻つきの予定: 背景なし。カレンダーの色は左の点だけに使う(終日の帯と見分けやすくする) */
+.bar.timed{position:relative;color:var(--ink);background:none;margin-right:3px;padding:0 0 0 calc(var(--fm)*.9)}
+.bar.timed::before{content:"";position:absolute;left:calc(var(--fm)*.15);top:50%;width:calc(var(--fm)*.5);height:calc(var(--fm)*.5);margin-top:calc(var(--fm)*-.25);border-radius:50%;background:var(--c);box-shadow:0 0 0 .5px color-mix(in srgb,var(--ink) 35%,transparent)}
+.bar.cont{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
+.bar.go{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.bar .hr{font-style:normal;font-weight:500;color:var(--sub);margin-right:3px;font-variant-numeric:tabular-nums}
+.more{font-size:calc(var(--fm)*.95);line-height:calc(var(--fm)*1.3);color:var(--sub);font-weight:600;text-align:center}
+</style>
+<section class="pane" id="vMonth">
+  <div class="wd"><div class="sun">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="sat">土</div></div>
+  <main id="grid"><div id="track"></div></main>
+</section>
+
+<style>
+/* 週ビュー: 日が横に続いていて、横スクロールで行き来する。日付の段と時刻の目盛りは、スクロールしても動かない */
+#vWeek{overflow:hidden}
+#wScroll{flex:1;min-height:0;overflow:auto;position:relative;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scroll-snap-type:x mandatory;scroll-padding-left:30px}
+#wStrip{position:relative}
+.wtop{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line)}
+.wcorner{position:sticky;left:0;z-index:2;width:30px;height:100%;background:var(--bg);font-size:9px;color:var(--sub);text-align:center}
+.wcorner span{position:absolute;left:0;right:0}
+.wday{position:absolute;top:0;height:50px;padding:3px 0 4px;text-align:center;font-size:10.5px;color:var(--sub);line-height:1.2}
+.wday b{display:block;width:24px;height:24px;line-height:24px;border-radius:12px;margin:1px auto 0;font-size:14px;font-weight:500;color:var(--ink)}
+.wday small{position:absolute;left:2px;top:3px;font-size:9px;font-weight:700;color:var(--teal)}
+.wday.sun,.wday.sun b,.wday.hol b{color:var(--sun)}.wday.sat,.wday.sat b{color:var(--sat)}
+.wday.today{box-shadow:inset 0 3px 0 var(--teal);background:var(--tealbg)}
+.wday.today b{background:var(--teal);color:#fff;font-weight:700}
+.wtop .bar{position:absolute;margin:0 1px;font-size:var(--fw);line-height:calc(var(--fw) + 7px);pointer-events:auto;cursor:pointer}
+.wgut{position:sticky;left:0;z-index:2;width:30px;height:0}
+.wgut>div{position:absolute;left:0;top:0;width:30px;background:var(--bg)}
+.winner{position:relative;margin-left:30px}
+/* 時間割(週・日)の罫線は、予定のじゃまにならないよう薄くする */
+.hline{position:absolute;left:0;right:0;border-top:1px solid var(--line);opacity:.4}
+.hlab{position:absolute;left:0;width:26px;text-align:right;font-size:10px;color:var(--sub);transform:translateY(-6px)}
+.wcol{position:absolute;top:0;bottom:0;scroll-snap-align:start}
+.wcol::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line);opacity:.4;pointer-events:none}
+.wcol.today{background:var(--tealbg)}
+.wcol.other{background:var(--other)}
+.blk{position:absolute;border-radius:4px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 28%,var(--bg));font-size:var(--fw);line-height:1.2;font-weight:600;padding:1px 2px 0 3px;overflow:hidden;word-break:break-all;cursor:pointer}
+.blk.past{opacity:.5}
+/* 日をまたぐ予定: 翌日へ続く側・前日から続く側は、角を落としてつながりを示す */
+.blk.go{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.blk.cont{border-top-left-radius:0;border-top-right-radius:0;top:0!important}
+.blk small{display:block;font-size:.85em;font-weight:500;opacity:.8;white-space:nowrap}
+/* 今の時刻の線: 基調色の青に、細いふち(0.5px)。ふちは地の色(ライトは白)で、予定の色の上でも線を見分けられるようにする。
+   2026-12-31 に利用者の希望で、赤からウィジェットと同じ色に変更 */
+.nowline{position:absolute;height:2px;background:var(--teal);box-shadow:0 -.5px 0 var(--nowedge),0 .5px 0 var(--nowedge);z-index:2}
+.nowline::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:4px;background:var(--teal);box-shadow:0 0 0 .5px var(--nowedge)}
+</style>
+<section class="pane" id="vWeek" hidden>
+  <div id="wScroll"><div id="wStrip"></div></div>
+</section>
+
+<style>
+/* 日ビュー: 1日だけの時間割。左右にはらうと1日ずつめくれる。上の帯はその週の7日で、押すとその日に切り替わる */
+#vDay{flex-direction:row;overflow:hidden}
+#dMain{flex:1;min-width:0;display:flex;flex-direction:column}
+#dStrip{flex:none;display:grid;grid-template-columns:repeat(7,1fr);padding:0 6px 5px;border-bottom:1px solid var(--line)}
+#dStrip button{font-size:11px;line-height:1.3;color:var(--sub);text-align:center}
+#dStrip b{display:block;width:30px;height:30px;line-height:30px;border-radius:15px;margin:1px auto 2px;font-size:15px;font-weight:500;color:var(--ink)}
+#dStrip .sun,#dStrip .sun b,#dStrip .hol b{color:var(--sun)}#dStrip .sat,#dStrip .sat b{color:var(--sat)}
+#dStrip .today b{color:var(--teal);font-weight:700}
+#dStrip .on b{background:var(--ink);color:var(--bg);font-weight:700}
+#dStrip .on.today b{background:var(--teal);color:#fff}
+#dStrip u{display:flex;gap:2px;justify-content:center;height:4px;text-decoration:none}
+#dStrip u i{width:4px;height:4px;border-radius:2px;background:var(--c)}
+#dPager{flex:1;min-height:0;overflow:hidden}
+#dTrack{display:flex;width:300%;height:100%;transform:translate3d(-33.3333%,0,0);will-change:transform;backface-visibility:hidden}
+.dpanel{width:33.3333%;height:100%;min-width:0;display:flex;flex-direction:column}
+.dall{flex:none;max-height:38%;overflow-y:auto;position:relative;display:flex;flex-direction:column;gap:3px;padding:5px 8px 5px 46px;border-bottom:1px solid var(--line)}
+.dall:empty{display:none}
+.dall::before{content:"終日";position:absolute;left:0;top:9px;width:40px;text-align:right;font-size:10px;color:var(--sub)}
+.dbar{flex:none;border-radius:5px;background:var(--c);color:#fff;font-size:var(--fd);font-weight:600;line-height:1.3;padding:3px 8px;word-break:break-all;cursor:pointer}
+.dbar.dark{color:#1c1c1e}
+.dbar.past{opacity:.5}
+.dbar small{font-size:.82em;font-weight:500;opacity:.85;margin-left:6px}
+.dscroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;position:relative;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.dinner{position:relative;margin:0 6px 0 46px}
+.dinner .hlab{left:-46px;width:40px;font-size:11px;transform:translateY(-7px)}
+.dinner .blk{border-radius:6px;border-left-width:4px;font-size:var(--fd);line-height:1.25;padding:2px 6px 0 7px}
+.dinner .blk small{white-space:normal;font-size:.82em;color:var(--sub);opacity:1}
+.dinner .blk.short small{display:inline;margin-left:6px}
+.dinner .nowline{left:-6px;right:-6px}
+#dSide{display:none}
+.dmhead{font-size:17px;font-weight:700;padding:8px 2px 8px}
+.dmhead small{font-size:12px;font-weight:500;color:var(--sub);margin-left:6px}
+.dmini{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;row-gap:2px}
+.dmini span{font-size:10px;color:var(--sub);padding-bottom:2px}
+.dmini button{height:32px;font-size:13px}
+.dmini b{display:inline-block;width:28px;height:28px;line-height:28px;border-radius:14px;font-weight:500}
+.dmini .sun b,.dmini .hol b{color:var(--sun)}.dmini .sat b{color:var(--sat)}
+.dmini .o{opacity:.4}
+.dmini .today b{color:var(--teal);font-weight:700}
+.dmini .on b{background:var(--ink);color:var(--bg);font-weight:700}
+.dmini .on.today b{background:var(--teal);color:#fff}
+.dnext{display:flex;width:100%;justify-content:space-between;align-items:baseline;margin-top:16px;padding:0 6px 6px;font-size:13px;font-weight:700;color:var(--sub)}
+.dnext i{font-style:normal;font-size:16px}
+#dSide .empty{padding:16px 0}
+/* iPhone Duo を開いた横向き: 右に小さな月と翌日の予定を並べる(上の帯の代わり)。予定の詳細を開いている間は、詳細に場所をゆずる */
+@media (min-width:640px) and (min-height:600px) and (orientation:landscape){
+  #dStrip{display:none}
+  #dSide{display:block;flex:none;width:340px;border-left:1px solid var(--line);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 80px;font-size:14px}
+  #app.open #dSide{display:none}
+  #app.vday:not(.open) #dock{right:354px}
+  #app.vday.docktop:not(.open) #fab{right:356px}
+}
+</style>
+<section class="pane" id="vDay" hidden>
+  <div id="dMain">
+    <div id="dStrip"></div>
+    <div id="dPager"><div id="dTrack"></div></div>
+  </div>
+  <aside id="dSide"></aside>
+</section>
+
+<style>
+#vList{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 90px;font-size:var(--fl)}
+.lday{display:flex;align-items:baseline;gap:8px;padding:14px 6px 5px;position:sticky;top:0;background:var(--bg);z-index:1}
+.lday b{font-size:17px}.lday span{font-size:12px;color:var(--sub)}
+.lday.today b{color:var(--teal)}
+.lday.sun b,.lday.hol b{color:var(--sun)}.lday.sat b{color:var(--sat)}
+.lnone{color:var(--sub);text-align:center;padding:40px 0;font-size:14px}
+</style>
+<section class="pane" id="vList" hidden></section>
+
+<style>
+#shade{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .25s;z-index:2}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:18px 18px 0 0;transform:translateY(105%);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s;z-index:3;overscroll-behavior:contain}
+.open #shade,.form #shade,.set #shade,.pick #shade{opacity:1;pointer-events:auto}
+.open #sheet,.form #form,.set #set,.pick #pick{transform:none;visibility:visible;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
+.form #form{z-index:5}
+#sheet{min-height:46%;max-height:72%;display:flex;flex-direction:column}
+.grab{padding:8px 0 2px}
+.grab i{display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+.shead{display:flex;align-items:baseline;gap:8px;padding:6px 18px 10px}
+.shead b{font-size:26px;font-weight:700}
+.shead span{font-size:14px;color:var(--sub)}
+.shead em{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--teal);border-radius:9px;padding:1px 8px}
+.shead button{margin-left:auto;width:30px;height:30px;border-radius:15px;background:var(--chip);font-size:15px;color:var(--sub)}
+#list,#detail{font-size:var(--fs)}
+#list{overflow-y:auto;overscroll-behavior:contain;padding:0 12px;-webkit-overflow-scrolling:touch;flex:1;min-height:0;display:flex;flex-direction:column}
+#list>*{flex:none}
+/* 追加ボタン: 予定の数に関係なく、いつも一覧のいちばん下に置く(2026-12-30 に利用者の希望で変更。それまでは最後の予定のすぐ下で、数によって上下していた)。
+   一覧がスクロールするほど長いときは、下端に張りついて浮く */
+.addwrap{margin-top:auto;position:sticky;bottom:0;z-index:2;padding:10px 0 calc(14px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sheet) 34%)}
+.addwrap .addbtn{margin:0;box-shadow:0 2px 10px rgba(0,0,0,.14);background:linear-gradient(var(--tealbg),var(--tealbg)),var(--sheet)}
+.row{display:flex;align-items:stretch;gap:10px;padding:9px 6px;border-top:1px solid var(--line);cursor:pointer}
+.row:active{background:var(--chip)}
+.row .t{width:3.2em;min-width:40px;flex:none;text-align:right;font-size:.8em;line-height:1.35;color:var(--sub);font-variant-numeric:tabular-nums}
+.row .t b{display:block;color:var(--ink);font-weight:600;font-size:1.08em}
+.row .c{width:4px;border-radius:2px;background:var(--c);flex:none}
+.row .n{flex:1;min-width:0}
+.row .n b{display:block;font-size:1em;font-weight:600;line-height:1.3}
+.row .n span{font-size:.77em;color:var(--sub)}
+.row.allday .t{align-self:center}
+.row.done{opacity:.5}
+/* 設定「過ぎた予定を薄くする」を切ったとき(dimPast = false) */
+body.nodim .bar{opacity:1!important}body.nodim .blk.past,body.nodim .dbar.past,body.nodim .row.done{opacity:1}
+.row .go{align-self:center;color:var(--sub);font-size:18px;flex:none}
+.rep{font-size:.8em!important;color:var(--sub);font-weight:500;margin-left:5px}
+.addbtn{display:block;width:100%;margin:4px 0 2px;height:40px;border-radius:12px;background:var(--tealbg);color:var(--teal);font-size:14px;font-weight:700}
+.empty{text-align:center;color:var(--sub);font-size:.93em;padding:26px 0 18px;border-top:1px solid var(--line)}
+#detail{padding:0 18px 22px;overflow-y:auto;touch-action:pan-y}
+#sheet{overflow-x:hidden}
+.back{height:32px;padding:0 12px 0 8px;border-radius:16px;background:var(--chip);font-size:13px;color:var(--sub);margin-bottom:10px}
+.dtitle{display:flex;gap:12px;align-items:stretch;margin-bottom:12px}
+.dtitle i{width:5px;border-radius:3px;background:var(--c);flex:none}
+.dtitle b{font-size:1.45em;line-height:1.3;font-weight:700;word-break:break-word}
+.drow{display:flex;gap:10px;min-height:42px;align-items:center;border-top:1px solid var(--line);font-size:1em}
+.drow span{width:5em;min-width:64px;flex:none;color:var(--sub);font-size:.83em}
+.drow em{font-style:normal;display:inline-flex;align-items:center;gap:6px}
+.drow em::before{content:"";width:10px;height:10px;border-radius:5px;background:var(--c)}
+.drow.memo{align-items:flex-start;padding:10px 0;white-space:pre-wrap;line-height:1.5}
+.dbtns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.dbtns button{height:44px;border-radius:12px;font-size:15px;font-weight:600;color:var(--red);border:1.5px solid var(--red)}
+.dbtns .edit{color:var(--teal);border-color:var(--teal)}
+.dbtns .plain{color:var(--sub);border-color:var(--line)}
+.dbtns button.sure{background:var(--red);color:#fff}
+.dnote{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.5}
+/* 下の帯: 月・週・リストの切り替え、今日、＋。予定の上に重ねて置く(後ろの予定はガラスごしに透ける) */
+#dock{position:absolute;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;z-index:1;pointer-events:none;transition:transform .25s cubic-bezier(.2,.85,.25,1),opacity .2s}
+#dock>*{pointer-events:auto}
+/* めくっている間も、すりガラス(ぼかし)は止めない。以前は動きを軽くするために止めていたが、その間だけ素通しに見えてしまうため(2026-12-26) */
+#dock .seg{flex:1;width:auto;height:38px;border-radius:19px;margin:0}
+#dock .seg button{font-size:14px}
+/* よく透ける分、文字のまわりを背景の色でふちどって読めるようにする */
+#dock .seg button,#dock .todaybtn,#fab{text-shadow:0 0 5px var(--halo),0 0 2px var(--halo),0 0 1px var(--halo)}
+#dock .seg::before{border-radius:16px}
+#dock .todaybtn{height:38px;border-radius:19px;margin:0;padding:0 16px;font-size:14px}
+#fab{flex:none;width:38px;height:38px;border-radius:19px;color:var(--ink);font-size:24px;font-weight:300;line-height:34px;transition:transform .25s cubic-bezier(.2,.85,.25,1)}
+/* 押しやすいよう、反応する範囲は見た目より上下に広げる */
+#dock button::after{content:"";position:absolute;inset:-8px 0}
+/* 下の帯を「小さく畳む」(設定 dockHide。#app.dh がついている間だけ働く。帯が画面の上にあるときは働かない)。
+   畳んでいる間(#app.dockin)は、今の表示名(‹ 月)と＋だけを右下に残す。「今日」は、今日から離れているとき(#app.away)だけ残す */
+.chev{display:none}
+#app.dh #dock{justify-content:flex-end}
+#app.dh #dock .seg{flex:1 1 var(--fw,60px);min-width:0;transition:flex-grow .36s cubic-bezier(.3,1.1,.4,1)}
+#app.dh #dock .seg button{overflow:hidden;min-width:0;transition:flex-grow .3s,opacity .2s}
+#app.dh .chev{display:flex;flex:none;width:0;opacity:0;overflow:hidden;align-items:center;justify-content:center;color:var(--ink);transition:width .3s,opacity .2s;pointer-events:none}
+#app.dh.dockin #dock .seg{flex-grow:0;cursor:pointer}
+#app.dh.dockin #dock .seg button:not(.on){flex-grow:0;opacity:0;pointer-events:none}
+#app.dh.dockin #dock .seg::before{opacity:0}
+#app.dh.dockin .chev{width:17px;opacity:.6;margin-left:5px}
+#app.dh #dock .todaybtn{max-width:90px;overflow:hidden;transition:max-width .3s,padding .3s,margin .3s,opacity .2s,transform .25s cubic-bezier(.2,.85,.25,1)}
+#app.dh.dockin:not(.away) #dock .todaybtn{max-width:0;padding:0;margin-left:-8px;opacity:0;pointer-events:none}
+#fab::after{inset:-8px -4px}
+/* 写真の上では、帯の中を少し濃くして文字を読みやすくする */
+#app.photo #dock{--ink:#fff;--gl:rgba(0,0,0,.12);--thumb:rgba(255,255,255,.2)}
+#app.photo #dock .seg button,#app.photo #dock .todaybtn,#app.photo #fab{color:#fff;text-shadow:0 0 5px rgba(0,0,0,.8),0 0 2px rgba(0,0,0,.8)}
+#app.photo.inkdark #dock{--ink:#1c1c1e;--gl:rgba(255,255,255,.14);--thumb:rgba(255,255,255,.4)}
+#app.photo.inkdark #dock .seg button,#app.photo.inkdark #dock .todaybtn,#app.photo.inkdark #fab{color:#1c1c1e;text-shadow:0 0 5px rgba(255,255,255,.9),0 0 2px rgba(255,255,255,.9)}
+/* iPhone Duo を開いたときなど幅の広い画面では、帯を短くして右下に寄せる(右手の親指が届く位置) */
+@media (min-width:640px){#dock{left:auto;right:14px;width:400px;transition:transform .25s cubic-bezier(.2,.85,.25,1),opacity .2s,right .28s cubic-bezier(.2,.8,.2,1)}}
+.open #dock,.form #dock,.set #dock,.pick #dock{transform:translateY(20px);opacity:0;pointer-events:none}
+/* ボタンを「画面の上」にしたとき: 切り替えと今日は見出しの右へ、＋だけ右下に残す */
+#app.docktop #dock{left:auto!important;right:48px!important;top:calc(env(safe-area-inset-top) + 9px);bottom:auto;width:auto!important;transform:none!important;opacity:1!important;gap:6px}
+#app.docktop #dock .seg{flex:none;width:176px;height:34px}
+#app.docktop #dock .seg button{font-size:11.5px}
+#app.docktop #dock .todaybtn{height:34px;padding:0 12px;font-size:13px}
+#app.docktop #fab{position:fixed;right:16px;bottom:max(20px,env(safe-area-inset-bottom));width:54px;height:54px;border-radius:27px;font-size:30px;line-height:50px;transition:transform .25s cubic-bezier(.2,.85,.25,1),opacity .2s,right .28s cubic-bezier(.2,.8,.2,1)}
+#app.docktop.open #fab,#app.docktop.form #fab,#app.docktop.set #fab,#app.docktop.pick #fab{transform:scale(.6);opacity:0;pointer-events:none}
+#app.docktop .sample{bottom:8px}
+@media (max-width:479px){#app.docktop #title small{display:none}}
+@media (min-width:480px){#app.docktop #dock .seg{width:250px}#app.docktop #dock .seg button{font-size:13px}}
+@media (min-width:640px) and (orientation:landscape){#app.docktop.open #dock{right:388px!important}#app.docktop.open #fab{transform:none;opacity:1;pointer-events:auto;right:356px}}
+.open #dock>*,.form #dock>*,.set #dock>*,.pick #dock>*{pointer-events:none}
+/* ボタンを「メニューボタン」にしたとき(設定 dock = menu、#app.dm。2026-12-27): 右下に低いカプセル(三本線)を1つだけ置く。
+   押すとその場から上に伸びて(#app.dm.mo)、＋・リスト・日・週・月・今日・✕ が縦に並ぶ。選ぶか、ほかの場所に触れると閉じる。
+   高さは、ふつうの帯(下から34)とホームバーの横(14)の中間 */
+#menuBtn,#menuClose{display:none}
+#menuBtn,#calMode,#app.dm #dock{border:0;background:linear-gradient(160deg,var(--lo),transparent 42%,transparent 62%,var(--lo)),var(--gl);-webkit-backdrop-filter:blur(2.5px) saturate(1.6);backdrop-filter:blur(2.5px) saturate(1.6);box-shadow:inset 1.5px 1.5px 1px -.5px var(--hi),inset -1.5px -1.5px 1px -.5px var(--hi),inset 0 -6px 12px -6px var(--gin),0 0 0 .5px var(--ed),0 6px 18px var(--gsh)}
+#app.dm #menuBtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:1;right:18px;bottom:max(14px,calc(env(safe-area-inset-bottom) - 10px));width:64px;height:34px;border-radius:17px;color:var(--ink);transition:transform .22s cubic-bezier(.2,.85,.25,1),opacity .18s,right .28s cubic-bezier(.2,.8,.2,1)}
+#menuBtn::after{content:"";position:absolute;inset:-10px -8px}
+#app.dm #dock{left:auto!important;right:18px!important;top:auto;bottom:max(14px,calc(env(safe-area-inset-bottom) - 10px));width:64px!important;flex-direction:column;gap:2px;padding:6px 0 0;border-radius:22px;transform-origin:50% 100%;transform:scale(.6,.15);opacity:0;pointer-events:none;transition:transform .24s cubic-bezier(.2,.9,.3,1),opacity .16s,right .28s cubic-bezier(.2,.8,.2,1)}
+#app.dm #dock>*{pointer-events:none}
+#app.dm.mo #dock{transform:none;opacity:1}
+#app.dm.mo #dock>*{pointer-events:auto}
+#app.dm.mo #menuBtn{transform:scale(.6);opacity:0;pointer-events:none}
+#app.dm.open #menuBtn,#app.dm.form #menuBtn,#app.dm.set #menuBtn,#app.dm.pick #menuBtn{transform:translateY(20px);opacity:0;pointer-events:none}
+#app.dm #dock .seg,#app.dm #dock .todaybtn,#app.dm #fab{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#app.dm #dock .seg{order:1;flex:none;flex-direction:column;gap:2px;width:52px;height:auto;padding:0;border-radius:20px}
+#app.dm #dock .seg button{flex:none;height:40px;border-radius:20px;font-size:15px}
+#app.dm #dock .seg button[data-view="list"]{font-size:12px}
+#app.dm #dock .seg::before{top:0;bottom:auto;left:0;width:100%;height:40px;border-radius:20px;transform:translateY(calc(var(--i,0)*42px))}
+#app.dm #dock .todaybtn{order:2;width:52px;height:40px;border-radius:20px;padding:0;margin:0;font-size:13px;color:var(--ink)}
+#app.dm #fab{order:0;width:52px;height:40px;border-radius:20px;background:var(--teal);color:#fff!important;text-shadow:none!important;font-size:26px;line-height:36px}
+#app.dm #menuClose{order:3;display:flex;align-items:center;justify-content:center;position:relative;width:64px;height:34px;border:0;background:none;color:var(--ink)}
+#app.dm #dock button::after{inset:0}
+#app.dm .chev{display:none}
+#app.photo #menuBtn{--gl:rgba(0,0,0,.12);color:#fff}
+#app.photo.inkdark #menuBtn{--gl:rgba(255,255,255,.14);color:#1c1c1e}
+#app.photo.dm #menuClose{color:#fff}
+#app.photo.inkdark.dm #menuClose{color:#1c1c1e}
+/* 仕事と、それ以外の切り替え(2026-12-27)。仕事のカレンダーが決まっているとき(#app.cm)だけ出す。絞り込んでいる間は #app.cmf
+   ・今までの帯: 「今日」の右に、押すたびに 両方→仕事→ほか と替わるボタン(#modeBtn)。「画面の上」のときは、右下の ＋ の左に置く
+   ・メニューボタン: 開いている間、メニューの左下に横の3択(#calMode)。閉じたボタンには、絞り込み中の名前(#menuTag)を出す */
+#modeBtn,#calMode,#menuTag{display:none}
+#app.cm #dock #modeBtn{display:block;min-width:50px;padding:0 12px}
+#app.cm.cmf #dock #modeBtn{background:rgba(255,255,255,.92);color:#1458b8;text-shadow:none;box-shadow:0 0 0 .5px var(--ed),0 6px 18px var(--gsh)}
+#app.dh.dockin:not(.cmf) #dock #modeBtn{max-width:0;min-width:0;padding:0;margin-left:-8px;opacity:0;pointer-events:none}
+#app.dh.dockin.cmf #dock #modeBtn{max-width:90px;padding:0 12px;margin-left:0;opacity:1;pointer-events:auto}
+#app.docktop.cm #dock #modeBtn{position:fixed;right:80px;bottom:max(28px,calc(env(safe-area-inset-bottom) + 8px));height:38px;border-radius:19px;font-size:14px;transition:transform .25s cubic-bezier(.2,.85,.25,1),opacity .2s,right .28s cubic-bezier(.2,.8,.2,1)}
+#app.docktop.open #modeBtn,#app.docktop.form #modeBtn,#app.docktop.set #modeBtn,#app.docktop.pick #modeBtn{transform:scale(.6);opacity:0;pointer-events:none}
+@media (min-width:640px) and (orientation:landscape){#app.docktop.open:not(.form):not(.set):not(.pick) #modeBtn{transform:none;opacity:1;pointer-events:auto;right:420px}}
+@media (min-width:640px) and (min-height:600px) and (orientation:landscape){#app.vday.docktop:not(.open) #modeBtn{right:420px}}
+#app.dm #dock #modeBtn{display:none}
+#app.dm #menuBtn{width:auto;min-width:64px;padding:0 14px}
+#app.dm.cm.cmf #menuTag{display:inline;margin-left:6px;font-size:13px;font-weight:700}
+#app.dm.cm #calMode{display:flex;align-items:center;gap:2px;position:absolute;z-index:1;right:90px;bottom:max(14px,calc(env(safe-area-inset-bottom) - 10px));height:40px;box-sizing:border-box;padding:3px;border-radius:20px;transform-origin:100% 50%;transform:scale(.6);opacity:0;pointer-events:none;transition:transform .22s cubic-bezier(.2,.9,.3,1),opacity .16s}
+#app.dm.cm.mo #calMode{transform:none;opacity:1;pointer-events:auto}
+#calMode button{width:54px;height:34px;border-radius:17px;font-size:13px;font-weight:700;color:var(--ink);text-shadow:0 0 5px var(--halo),0 0 2px var(--halo),0 0 1px var(--halo)}
+#calMode button.on{background:var(--thumb);color:var(--teal);box-shadow:inset 1px 1px 1px -.5px var(--hi),inset -1px -1px 1px -.5px var(--hi),0 1px 6px rgba(0,0,0,.14)}
+#app.photo #calMode{--ink:#fff;--halo:rgba(0,0,0,.8);--gl:rgba(0,0,0,.12);--thumb:rgba(255,255,255,.2)}
+#app.photo.inkdark #calMode{--ink:#1c1c1e;--halo:rgba(255,255,255,.9);--gl:rgba(255,255,255,.14);--thumb:rgba(255,255,255,.4)}
+/* 設定「仕事と、それ以外」の一覧。チェックボックスは角を丸くする */
+.wkhead{display:flex;gap:10px;align-items:flex-end;font-size:12px;color:var(--sub);padding:6px 0}
+.wkhead span{flex:1}
+.wkhead b{flex:none;width:64px;text-align:center;font-weight:600}
+.wkhead b:last-child{width:48px}
+.wk .dot{flex:none;width:14px;height:14px;border-radius:7px;background:var(--c)}
+.wk span{flex:1;min-width:0}
+.wk label{flex:none;width:64px;height:44px;display:flex;align-items:center;justify-content:center}
+.wk label:last-child{width:48px}
+.tog input.rc{-webkit-appearance:none;appearance:none;display:block;position:relative;width:24px;height:24px;margin:0;border-radius:8px;border:1.5px solid var(--sub);background:transparent}
+.tog input.rc:checked{background:var(--teal);border-color:var(--teal)}
+.tog input.rc:checked::after{content:"";position:absolute;left:7px;top:2.5px;width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.tog input.rc:disabled{opacity:.3}
+/* iPhone Duo を開いた横向きで、右に予定(または日ビューの右側)が出ている間も、画面のいちばん右下に置く(右の予定の上に重ねる)。
+   いったんカレンダー側の右下に寄せたが、利用者の希望で変更(2026-12-27) */
+@media (min-width:640px) and (orientation:landscape){#app.dm.open #menuBtn,#app.dm.open #dock,#app.dm.open #calMode{z-index:4}#app.dm.open:not(.form):not(.set):not(.pick) #menuBtn{transform:none;opacity:1;pointer-events:auto}#app.dm.open.mo:not(.form):not(.set):not(.pick) #menuBtn{transform:scale(.6);opacity:0;pointer-events:none}}
+</style>
+<div id="shade"></div>
+<section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-label="その日の予定">
+  <div class="grab" id="grab"><i></i></div>
+  <div class="shead"><b id="sDay"></b><span id="sSub"></span><em id="sToday" hidden>今日</em><button id="close" aria-label="閉じる">✕</button></div>
+  <div id="list"></div>
+  <div id="detail" hidden></div>
+</section>
+<div id="dock">
+  <div class="seg" id="views" role="group" aria-label="表示の切り替え"><i class="chev"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 1.5 3 5l3.5 3.5"/></svg></i><button data-view="list">リスト</button><button data-view="day">日</button><button data-view="week">週</button><button data-view="month" class="on">月</button></div>
+  <button class="todaybtn" id="goToday">今日</button>
+  <button class="todaybtn" id="modeBtn" aria-label="表示するカレンダーを切り替える">両方</button>
+  <button id="fab" aria-label="予定を追加">＋</button>
+  <button id="menuClose" aria-label="メニューを閉じる"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<button id="menuBtn" aria-label="メニュー" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span id="menuTag"></span></button>
+<div id="calMode" role="group" aria-label="表示するカレンダー"><button data-mode="all">両方</button><button data-mode="work">仕事</button><button data-mode="home">ほか</button></div>
+
+<style>
+#form,#set{padding:14px 18px 24px;max-height:92%;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#form h2,#set h2,#pick h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center}
+#form h2 button{margin-left:auto;font-size:14px;font-weight:500;color:var(--sub)}
+#set h2 button,#pick h2 button{margin-left:auto;font-size:14px;font-weight:700;color:var(--teal)}
+.f{display:flex;align-items:center;gap:8px;min-height:46px;border-top:1px solid var(--line);font-size:15px}
+.f>label,.f>.lb{width:66px;flex:none;color:var(--sub);font-size:12.5px;white-space:nowrap}
+.f input[type=text],.f input[type=date],.f input[type=time],.f select{flex:1;min-width:0;height:36px;border:1px solid var(--line);border-radius:9px;background:transparent;color:inherit;font:inherit;padding:0 8px}
+.f input[type=time]{flex:0 0 122px;padding:0 6px}
+.f input[type=date]{padding:0 6px}
+.f select{flex:0 0 auto;-webkit-appearance:menulist}
+.f textarea{flex:1;min-width:0;min-height:58px;border:1px solid var(--line);border-radius:9px;background:transparent;color:inherit;font:inherit;padding:7px 9px;margin:6px 0;resize:vertical}
+.f input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal)}
+.f .sep{color:var(--sub);font-size:12px;white-space:nowrap}
+.cals{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
+.cals button{height:30px;padding:0 11px;border-radius:15px;font-size:13px;border:1.5px solid var(--c);color:var(--ink);font-weight:600}
+.cals button::before{content:"";display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--c);margin-right:5px}
+.cals button.on{background:var(--c);color:#fff}
+.cals button.on::before{background:#fff}
+.cals.plain button{--c:var(--teal);color:var(--teal)}
+.cals.plain button::before{display:none}
+.cals.plain button.on{color:#fff}
+.dgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:8px 0;flex:1}
+.dgrid.m{grid-template-columns:repeat(6,1fr)}
+.dgrid button{height:32px;border-radius:8px;background:var(--chip);font-size:13px;font-variant-numeric:tabular-nums}
+.dgrid button.on{background:var(--teal);color:#fff;font-weight:700}
+.tog .sw{width:26px;height:26px;border-radius:13px;background:var(--c);flex:none;border:2px solid var(--sheet);box-shadow:0 0 0 1px var(--line)}
+.inksel{padding:2px 0 8px}
+.inksel .bar{display:inline-block;margin:6px 0 4px;font-size:13px;line-height:22px;padding:0 10px;border-radius:4px}
+.pal{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;padding:4px 0 12px}
+.pal button{aspect-ratio:1;border-radius:50%;background:var(--c);border:2px solid var(--sheet)}
+.pal button.on{box-shadow:0 0 0 2px var(--ink)}
+.pal .free{grid-column:span 8;aspect-ratio:auto;height:36px;border-radius:9px;background:var(--chip);font-size:13px;font-weight:600;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:8px}
+.pal .free i{width:18px;height:18px;border-radius:9px;background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.mix{padding:2px 0 14px;display:grid;gap:12px}
+.mix .top{display:flex;align-items:center;gap:10px}
+.mix .now{width:44px;height:44px;border-radius:22px;flex:none;box-shadow:0 0 0 1px var(--line)}
+.mix .hex{width:104px;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:15px ui-monospace,Menlo,monospace;padding:0 9px;text-transform:uppercase}
+.mix .sys{position:relative;height:36px;padding:0 11px;border-radius:9px;background:var(--chip);font-size:12.5px;display:flex;align-items:center;overflow:hidden;flex:1;justify-content:center;text-align:center}
+.mix .sys input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.mix label{display:grid;grid-template-columns:66px 1fr;white-space:nowrap;align-items:center;font-size:12px;color:var(--sub)}
+.mix input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;border-radius:13px;background:var(--g);margin:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.mix input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:13px;background:#fff;border:1px solid rgba(0,0,0,.18);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.mix .ok{height:40px;border-radius:10px;background:var(--teal);color:#fff;font-weight:700;font-size:14px}
+.pal .reset{grid-column:span 8;aspect-ratio:auto;height:32px;border-radius:9px;background:var(--chip);font-size:12.5px;color:var(--sub)}
+#err{color:var(--red);font-size:12.5px;min-height:18px;margin:2px 0 6px}
+#save{width:100%;height:46px;border-radius:13px;background:var(--teal);color:#fff;font-size:16px;font-weight:700}
+#save:disabled{opacity:.5}
+/* 設定は4つのタブに分ける(表示・文字・背景・カレンダー)。タブは上か下に置ける(設定 setTabs)。高さはタブを替えても変わらないよう固定 */
+#set{height:92%;display:flex;flex-direction:column}
+#set>*{flex:none}
+.sethead{position:sticky;top:-14px;z-index:4;background:var(--sheet);margin:-14px -18px 6px;padding:12px 18px 10px;border-bottom:1px solid var(--line)}
+#set h2{justify-content:center;margin:0;min-height:30px}
+.stabs{display:flex;background:var(--chip);border-radius:11px;padding:3px}
+.sethead .stabs{margin-top:8px}
+.setfoot .stabs{margin-bottom:10px}
+.stabs button{flex:1;height:34px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--sub)}
+.stabs button.on{background:var(--bg);color:var(--teal);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.spane{padding-bottom:6px}
+.bgalt{display:block;position:relative;overflow:hidden;margin:8px 0 0;font-size:12.5px;color:var(--teal);text-decoration:underline;cursor:pointer}
+.bgalt input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+/* 完了ボタンは、親指の届く下に、いつも見える形で置く */
+.setfoot{position:sticky;bottom:-24px;z-index:4;background:var(--sheet);margin:auto -18px -24px;padding:10px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.setfoot>button{width:100%;height:48px;border-radius:14px;background:var(--teal);color:#fff;font-size:16px;font-weight:700}
+#set h3{font-size:13px;color:var(--sub);font-weight:600;margin:16px 0 6px;display:flex;align-items:baseline}
+#set h3 b{margin-left:auto;color:var(--ink);font-size:15px}
+.sizes{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.sizes button{height:38px;border-radius:9px;background:var(--chip);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.sizes button.on{background:var(--teal);color:#fff}
+.demo{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;overflow:hidden}
+.demo .bar{display:inline-block;margin:0 3px 0 0;vertical-align:top}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;border-top:1px solid var(--line)}
+.tog input{width:22px;height:22px;accent-color:var(--teal);margin:0}
+.tog i{width:10px;height:10px;border-radius:5px;background:var(--c);flex:none}
+.tog span{flex:1}
+#pick{padding:14px 18px 26px}
+.yrow{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 12px}
+.yrow b{font-size:20px;min-width:90px;text-align:center}
+.yrow button{width:40px;height:40px;border-radius:20px;background:var(--chip);font-size:20px;color:var(--sub)}
+.months{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.months button{height:46px;border-radius:12px;background:var(--chip);font-size:15px;font-weight:600}
+.months button.on{background:var(--teal);color:#fff}
+.months button.now{box-shadow:inset 0 0 0 1.5px var(--teal)}
+/* 幅が広く横向きのとき(折りたたみを開いた横向きなど)は、その日の予定を右側に並べる。縦向きでは下から出す */
+#form,#set,#pick{max-width:560px;margin:0 auto}
+@media (min-width:640px) and (orientation:landscape){
+  #app.open{padding-right:340px}
+  #app.open #title small{display:none}
+  #sheet{left:auto;top:0;width:340px;min-height:0;max-height:none;border-radius:0;border-left:1px solid var(--line);transform:translateX(105%)}
+  .open #sheet{box-shadow:none}
+  #app.open:not(.form):not(.set):not(.pick) #shade{opacity:0;pointer-events:none}
+  #sheet .grab{visibility:hidden;padding:4px 0 0}
+  /* 横向きでは帯を短くして中央へ。右にその日の予定が出ている間も、カレンダー側の中央に残す */
+  /* 右にその日の予定が出ている間も、帯はカレンダー側の右下に残す */
+  .open #dock{transform:none;opacity:1;pointer-events:none;right:354px}
+  .open #dock>*{pointer-events:auto}
+  .form #dock,.set #dock,.pick #dock{transform:translateY(20px);opacity:0}
+  .form #dock>*,.set #dock>*,.pick #dock>*{pointer-events:none}
+  /* リストは、広い画面でも左右いっぱいに使う(以前は幅660pxに収めて中央に置いていたが、左右の余白が大きいとの指摘でやめた。2026-12-27) */
+  #vList{padding-left:16px;padding-right:16px}
+}
+/* 週・日ビューで、長押ししてなぞっている間に出す「新しい予定」の枠。長押しで文字の選択やメニューが出ないようにする */
+.newev{position:absolute;z-index:2;box-sizing:border-box;border-radius:6px;border:1.5px solid var(--teal);background:var(--tealbg);color:var(--teal);font-size:11px;font-weight:700;line-height:1.2;padding:2px 4px;overflow:hidden;pointer-events:none}
+#wScroll,#dTrack{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* 横向きで右に予定が出ていて、ボタンが「メニューボタン」のとき: 追加ボタンは、右下のメニューボタンに重ならないよう右をあける */
+@media (min-width:640px) and (orientation:landscape){#app.dm #sheet .addwrap{padding-right:86px}}
+/* 横向きの最初の表示では、右の予定を動きなしで出す */
+#app.instant,#app.instant *{transition:none!important}
+#toast{position:absolute;left:16px;right:16px;bottom:86px;background:#1c1c1e;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.5;z-index:9;opacity:0;pointer-events:none;transition:opacity .25s}
+#toast.on{opacity:.95}
+</style>
+<section id="form" class="sheet" role="dialog" aria-modal="true" aria-label="予定の入力">
+  <h2><span id="fHead">予定を追加</span><button id="cancel">キャンセル</button></h2>
+  <div class="f"><label for="fTitle">予定名</label><input type="text" id="fTitle" placeholder="例: 歯医者" autocomplete="off"></div>
+  <div class="f"><label for="fAll">終日</label><input type="checkbox" id="fAll"></div>
+  <div class="f"><label for="fDate">開始</label><input type="date" id="fDate"><input type="time" id="fFrom" value="10:00" aria-label="開始時刻"></div>
+  <div class="f"><label for="fDate2">終了</label><input type="date" id="fDate2"><input type="time" id="fTo" value="11:00" aria-label="終了時刻"></div>
+  <div class="f"><span class="lb">繰り返し</span><div class="cals plain" id="fRep"></div></div>
+  <div class="f" id="fDaysRow" hidden><span class="lb">曜日</span><div class="cals plain" id="fDays"></div></div>
+  <div class="f" id="fByRow" hidden><span class="lb">くり返す日</span><div class="cals plain" id="fBy"></div></div>
+  <div class="f" id="fDatesRow" hidden><span class="lb">日付</span><div class="dgrid" id="fDates"></div></div>
+  <div class="f" id="fNthRow" hidden><span class="lb">順番と曜日</span><select id="fNth" aria-label="順番"></select><select id="fWd" aria-label="曜日"></select></div>
+  <div class="f" id="fMonthsRow" hidden><span class="lb">月</span><div class="dgrid m" id="fMonths"></div></div>
+  <div class="f" id="fEveryRow" hidden><label for="fEvery">間隔</label><select id="fEvery"></select><span class="sep" id="fUnit"></span></div>
+  <div class="f" id="fEndRow" hidden><span class="lb">終わり</span><div class="cals plain" id="fEnd"></div></div>
+  <div class="f" id="fUntilRow" hidden><label for="fUntil">終了日</label><input type="date" id="fUntil"></div>
+  <div class="f" id="fCountRow" hidden><label for="fCount">回数</label><select id="fCount"></select><span class="sep">回で終わる</span></div>
+  <div class="f"><span class="lb">カレンダー</span><div class="cals" id="fCals"></div></div>
+  <div class="f"><label for="fPlace">場所</label><input type="text" id="fPlace" placeholder="例: 池袋駅" autocomplete="off"></div>
+  <div class="f"><label for="fMemo">メモ</label><textarea id="fMemo" placeholder="持ち物など"></textarea></div>
+  <div id="err" role="alert"></div>
+  <button id="save">保存</button>
+</section>
+<section id="set" class="sheet" role="dialog" aria-modal="true" aria-label="設定">
+  <div class="sethead"><h2>設定</h2><div class="stabs" id="setTabs" role="tablist"><button data-tab="view" role="tab">表示</button><button data-tab="font" role="tab">文字</button><button data-tab="bg" role="tab">背景</button><button data-tab="cal" role="tab">カレンダー</button></div></div>
+  <div class="spane" data-pane="view">
+  <h3>月表示</h3>
+  <div class="dnote" style="margin:2px 0 2px">最初の表示(「今日」を押したときも同じ)</div>
+  <div class="cals plain" id="monthStart" style="padding:2px 0 6px"></div>
+  <div class="dnote" style="margin:0 0 2px">左右にはらうと、どの設定でも毎月1日から1か月ずつ出します。「今月の1日から」のとき、今日が月の最後の週にあれば、来月の1日からの表示にします(今日がいちばん下に来て、ボタンに重なるのを避けるため。左上の年月は今月のまま)。</div>
+  <div class="dnote" style="margin:10px 0 2px">今日の印</div>
+  <div class="cals plain" id="todayMark" style="padding:2px 0 6px"></div>
+  <div class="dnote" style="margin:10px 0 2px">月の切り替わり(両方選べます)</div>
+  <div class="cals plain" id="otherMonth" style="padding:2px 0 6px"></div>
+  <label class="tog"><span>予定に開始時刻を出す</span><input type="checkbox" id="optTime"></label>
+  <h3>予定の見せ方</h3>
+  <label class="tog"><span>過ぎた予定を薄くする</span><input type="checkbox" id="optDim"></label>
+  <h3>画面の明るさ</h3>
+  <div class="cals plain" id="themeSel" style="padding:2px 0 6px"></div>
+  <h3>ボタンとタブの場所</h3>
+  <div class="dnote" style="margin:2px 0 2px">リスト・日・週・月・今日のボタン。「メニューボタン」は、右下の小さなボタン1つにまとめ、押すと上に開きます。</div>
+  <div class="cals plain" id="dockPos" style="padding:2px 0 6px"></div>
+  <label class="tog"><span>下のボタンを小さく畳む</span><input type="checkbox" id="optDockHide"></label>
+  <div class="dnote" style="margin:2px 0 2px">4秒たつか、カレンダーに触れると、今の表示名と＋だけに畳みます。表示名を押すと広がります。ボタンが「画面の上」「メニューボタン」のときは畳みません。</div>
+  <div class="dnote" style="margin:10px 0 2px">この設定画面のタブ</div>
+  <div class="cals plain" id="tabPos" style="padding:2px 0 6px"></div>
+  </div>
+  <div class="spane" data-pane="font" hidden>
+  <h3>月ビューの文字の大きさ<b id="mNow"></b></h3>
+  <div class="sizes" id="mSizes" role="group" aria-label="月ビューの文字の大きさ(ピクセル)"></div>
+  <div class="demo" id="mDemo"></div>
+  <h3>週ビューの文字の大きさ<b id="wNow"></b></h3>
+  <div class="sizes" id="wSizes" role="group" aria-label="週ビューの文字の大きさ(ピクセル)"></div>
+  <div class="demo" id="wDemo" style="display:flex;gap:4px"><div class="blk" style="--c:#2f6d6f;position:static;width:76px;height:44px">定例ミーティング</div><div class="blk" style="--c:#b94a72;position:static;width:76px;height:44px">体操教室</div></div>
+  <h3>日ビューの文字の大きさ<b id="dNow"></b></h3>
+  <div class="sizes" id="dSizes" role="group" aria-label="日ビューの文字の大きさ(ピクセル)"></div>
+  <h3>リストビューの文字の大きさ<b id="lNow"></b></h3>
+  <div class="sizes" id="lSizes" role="group" aria-label="リストビューの文字の大きさ(ピクセル)"></div>
+  <div class="demo" id="lDemo"><div class="row" style="--c:#2f6d6f;border:0;padding:2px 0;cursor:default"><div class="t"><b>9:00</b>9:30</div><div class="c"></div><div class="n"><b>朝会</b><span>仕事</span></div></div></div>
+  <h3>その日の予定(下から出る画面)の文字の大きさ<b id="sNow"></b></h3>
+  <div class="sizes" id="sSizes" role="group" aria-label="その日の予定の文字の大きさ(ピクセル)"></div>
+  <div class="demo" id="sDemo"><div class="row" style="--c:#4a69c4;border:0;padding:2px 0;cursor:default"><div class="t"><b>10:30</b>11:30</div><div class="c"></div><div class="n"><b>歯医者</b><span>自分</span></div></div></div>
+  </div>
+  <div class="spane" data-pane="bg" hidden>
+  <div id="bgSec">
+  <div class="bgstick" id="bgStick">
+  <h3>背景の写真<b id="bgNow"></b></h3>
+  <div class="bgpair" id="bgPair" hidden></div>
+  <div class="bgprev" id="bgPrev"></div>
+  </div>
+  <div class="bgbtns"><button class="main" id="bgPick">写真を選ぶ</button><label class="main" id="bgFileBtn">写真を選ぶ<input type="file" id="bgFile" accept="image/*" aria-label="写真アプリから背景の写真を選ぶ"></label><button id="bgSample">見本の写真で試す</button><button id="bgClear" class="del">写真をやめる</button></div>
+  <label class="bgalt" id="bgAlt">「写真を選ぶ」で写真の一覧が開かないときは、こちら<input type="file" id="bgFile2" accept="image/*" aria-label="別の方法で写真を選ぶ"></label>
+  <div class="dnote" id="bgNote" style="margin:4px 0 0">選んだ写真は、すべてのビューの背景になります。写真はこのアプリの中だけに保存します。</div>
+  <div id="bgOpts">
+    <h3 style="margin-top:14px">明るさの決め方</h3>
+    <div class="cals plain" id="bgMode" style="padding:2px 0 6px"></div>
+    <div id="bgAutoBox">
+      <h3 style="margin-top:10px">写真のなじませ方(濃さ)</h3>
+      <div class="shrow blend"><input type="range" id="bgAuto" min="0" max="90" step="5" aria-label="写真のなじませ方(パーセント)"><b id="bgAutoNow"></b></div>
+      <div class="dnote" style="margin:2px 0 0">iPhone がライトのときは写真を白っぽく、ダークのときは暗くします。文字の色も自動で切り替わります。</div>
+    </div>
+    <div id="bgManBox">
+    <div class="stabs" id="bgSide" style="margin-top:6px"><button data-side="light">ライト用</button><button data-side="dark">ダーク用</button></div>
+    <div class="dnote" id="bgSideNote" style="margin:6px 0 0"></div>
+    <h3 style="margin-top:10px">シャドウ(写真を暗くする濃さ)</h3>
+    <div class="shrow"><input type="range" id="bgShade" min="0" max="90" step="5" aria-label="シャドウの濃さ(パーセント)"><b id="bgShadeNow"></b></div>
+    <h3 style="margin-top:10px">白のレイヤー(写真を白っぽくする濃さ)</h3>
+    <div class="shrow white"><input type="range" id="bgWhite" min="0" max="90" step="5" aria-label="白のレイヤーの濃さ(パーセント)"><b id="bgWhiteNow"></b></div>
+    <h3 style="margin-top:10px">文字の色</h3>
+    <div class="cals plain" id="bgInk" style="padding:2px 0 6px"></div>
+    </div>
+    <h3 style="margin-top:14px">時刻つきの予定(月表示)</h3>
+    <div class="cals plain" id="bgPlate" style="padding:2px 0 6px"></div>
+    <div id="bgPlateBox">
+      <div class="dnote" style="margin:6px 0 2px">板の濃さ(数字が大きいほど、写真が透けにくく、文字が読みやすい)</div>
+      <div class="cals plain" id="bgPlateA" style="padding:2px 0 6px"></div>
+    </div>
+  </div>
+  </div>
+  </div>
+  <div class="spane" data-pane="cal" hidden>
+  <h3>カレンダーの表示と色</h3>
+  <div class="dnote" style="margin:0 0 4px">チェックで表示・非表示を切り替えます。左の丸を押すと色を変えられます。色は iPhone のカレンダーそのものに設定するので、純正のカレンダーアプリやウィジェットにも反映されます。</div>
+  <div id="calList"></div>
+  <h3 style="margin-top:18px">仕事と、それ以外</h3>
+  <div class="dnote" style="margin:0 0 4px">「仕事」に印をつけたカレンダーが仕事、つけないものが「それ以外」です。「常に表示」に印をつけると、両方・仕事・ほか のどれを選んでも出ます。仕事のカレンダーを1つでも決めると、メニュー(または下の帯)に切り替えが出ます。</div>
+  <div id="workList"></div>
+  <h3 style="margin-top:18px">色の帯の文字の色(まとめて変える)</h3>
+  <div class="dnote" style="margin:0 0 4px">終日の予定など、色の帯の上の文字の色を、すべてのカレンダーでまとめて変えます。カレンダーごとに変えるときは、上の一覧で左の丸を押してください。</div>
+  <div class="cals plain" id="inkAll" style="padding:2px 0 6px"></div>
+  </div>
+  <div class="setfoot" id="setFoot"><button id="setDone">完了</button></div>
+</section>
+<section id="pick" class="sheet" role="dialog" aria-modal="true" aria-label="年月を選ぶ">
+  <h2>年月を選ぶ<button id="pickDone">閉じる</button></h2>
+  <div class="yrow"><button id="yPrev" aria-label="前の年">‹</button><b id="yNow"></b><button id="yNext" aria-label="次の年">›</button></div>
+  <div class="months" id="mGrid"></div>
+</section>
+<div id="toast" role="status"></div>
+
+</div>
+<script>
+"use strict";
+// ============================================================
+// 予定の出し入れ。アプリ(Scriptable)の中では iPhone のカレンダーを使い、
+// ブラウザで開いたときは見本の予定で動く。
+// ============================================================
+const BOOT = window.__APP__ || null; // Scriptable が入れる最初の情報
+const inApp = !!BOOT;
+const now = new Date();
+const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+const DAY = 86400000;
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const key = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromIso = v => { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d); };
+const hm = h => Math.floor(h + 1e-6) + ":" + pad(Math.round((h % 1) * 60) % 60);
+const hoursOf = d => d.getHours() + d.getMinutes() / 60;
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const WD = "日月火水木金土";
+// 西暦に和暦を添える: 2026 → 「2026年(令和8年)」
+const wareki = y => { const [n, from] = y >= 2019 ? ["令和", 2018] : y >= 1989 ? ["平成", 1988] : ["昭和", 1925]; return `${n}${y - from === 1 ? "元" : y - from}年`; };
+const yearLabel = y => `${y}年(${wareki(y)})`;
+const FREQ = { none: "なし", daily: "毎日", weekly: "毎週", monthly: "毎月", yearly: "毎年" };
+const UNIT = { daily: "日ごと", weekly: "週間ごと", monthly: "か月ごと", yearly: "年ごと" };
+const SIZE_MIN = 7, SIZE_MAX = 16;
+const okSize = (v, d) => (Number.isInteger(v) && v >= SIZE_MIN && v <= SIZE_MAX ? v : d);
+
+const PLATES = [30, 40, 50, 60, 70, 80, 90]; // 板の濃さの選択肢(%)
+let settings = { monthStart: "month", todayMark: "circle", otherMonth: "badge", setTabs: "top", dimPast: true, dock: "bottom", dockHide: false, theme: "auto", bgMode: "auto", bgAuto: 55, plate: false, plateAlpha: 70, inks: {}, looks: { light: { shade: 0, white: 45, ink: "auto" }, dark: { shade: 55, white: 0, ink: "auto" } }, month: 10, week: 11, day: 13, list: 15, sheet: 15, showTime: false, hidden: [], work: [], always: [], calMode: "all", colors: {}, lastCal: "" };
+const PALETTE = ["#e0392b", "#f2762e", "#f5a623", "#d9b400", "#7cb82f", "#2e9e5b", "#14918a", "#2aa7dc", "#3f6fe0", "#7a62c9", "#b94a72", "#d04a9c", "#8e6e53", "#6e6e73", "#1f4f50", "#243b74"];
+function adoptSettings(s) {
+  if (!s || typeof s !== "object") return;
+  const colors = {};
+  if (s.colors && typeof s.colors === "object") for (const [k, v] of Object.entries(s.colors)) if (/^#[0-9a-f]{6}$/i.test(v)) colors[k] = v;
+  // 背景の写真の明るさ。auto = iPhone のライト・ダークに合わせて、つまみ1本で決める / manual = ライト用・ダーク用を別々に決める。
+  // 前の版(shade・white・ink が1組だけ)の設定は、見た目が変わらないよう manual にして、両方に引き継ぐ
+  const pct = (v, d) => Number.isFinite(v) ? Math.max(0, Math.min(90, Math.round(v / 5) * 5)) : d;
+  const oldLook = Number.isFinite(s.shade) && !s.looks;
+  const bgMode = s.bgMode === "auto" || s.bgMode === "manual" ? s.bgMode : oldLook ? "manual" : "auto";
+  const look = side => {
+    const v = (s.looks && s.looks[side]) || (oldLook ? s : null) || {}, d = side === "dark" ? { shade: 55, white: 0 } : { shade: 0, white: 45 };
+    return { shade: pct(v.shade, d.shade), white: pct(v.white, d.white), ink: ["auto", "light", "dark"].includes(v.ink) ? v.ink : "auto" };
+  };
+  settings = { monthStart: ["weeks", "last"].includes(s.monthStart) ? s.monthStart : "month", todayMark: s.todayMark === "square" ? "square" : "circle", otherMonth: ["gray", "both", "none"].includes(s.otherMonth) ? s.otherMonth : "badge", setTabs: s.setTabs === "bottom" ? "bottom" : "top", dimPast: s.dimPast !== false, dockHide: s.dockHide === true, dock: ["top", "menu"].includes(s.dock) ? s.dock : "bottom", theme: ["light", "dark"].includes(s.theme) ? s.theme : "auto", bgMode, bgAuto: pct(s.bgAuto, 55), inks: Object.fromEntries(Object.entries(s.inks && typeof s.inks === "object" ? s.inks : {}).filter(([, v]) => v === "light" || v === "dark")), plate: !!s.plate, plateAlpha: PLATES.includes(s.plateAlpha) ? s.plateAlpha : 70, looks: { light: look("light"), dark: look("dark") }, month: okSize(s.month, 10), week: okSize(s.week, 11), day: okSize(s.day, 13), list: okSize(s.list, okSize(s.sheet, 15)), sheet: okSize(s.sheet, 15), showTime: !!s.showTime, hidden: Array.isArray(s.hidden) ? s.hidden.map(String) : [], work: Array.isArray(s.work) ? s.work.map(String) : [], always: Array.isArray(s.always) ? s.always.map(String) : [], calMode: ["work", "home"].includes(s.calMode) ? s.calMode : "all", colors, lastCal: typeof s.lastCal === "string" ? s.lastCal : "" };
+}
+let calendars = []; // { id, title, color, writable, holiday }
+// 設定で色を変えてあれば、その色を使う
+const calOf = id => { const c = calendars.find(x => x.id === id) || { id, title: "", color: "#8e8e93", writable: false }; return settings.colors[id] ? { ...c, color: settings.colors[id], base: c.color } : c; };
+
+// ---------- アプリの中: Scriptable とやり取りする ----------
+// 画面は依頼を outbox にためる。Scriptable がそれを少しずつ取りに来て(__take)、こたえを __push で返す
+let seq = 0;
+const outbox = [], waiters = {};
+window.__take = () => (outbox.length ? outbox.shift() : "");
+// Scriptable が画面の様子を確かめるためのもの。大きさが取れていない・描けていないときは "bad"
+window.__state = () => {
+  const app = document.getElementById("app");
+  const ok = app && innerWidth > 80 && innerHeight > 80 && app.offsetHeight > 80 && app.offsetWidth > 80 && started;
+  // 画面に実際に描かれているか(描かれていないと、描画の合図が来なくなる)
+  const painting = !armed || Date.now() - lastFrame < 1500;
+  return ok && painting ? "ok" : "bad";
+};
+let armed = false, lastFrame = Date.now();
+setInterval(() => requestAnimationFrame(() => { lastFrame = Date.now(); }), 300);
+document.addEventListener("visibilitychange", () => { lastFrame = Date.now(); });
+// 画面が表に出たあとで Scriptable が呼ぶ。ここから、描かれているかを見張る
+window.__arm = () => { armed = true; lastFrame = Date.now(); return "ok"; };
+setTimeout(window.__arm, 900);
+// 描き直す(向きを変えたあとなどに、Scriptable から呼ぶ)
+window.__nudge = () => { try { applySizes(); render(); } catch (e) {} return "ok"; };
+let started = false;
+window.__push = (id, ok, data) => { const w = waiters[id]; delete waiters[id]; if (w) (ok ? w.res(data) : w.rej(new Error(data))); };
+function post(type, data, wait) {
+  return new Promise((res, rej) => {
+    const id = ++seq;
+    waiters[id] = { res, rej };
+    outbox.push(JSON.stringify({ id, type, data }));
+    // 返事が来ないまま止まらないよう、しばらく待ってだめなら知らせる
+    setTimeout(() => { if (waiters[id]) { delete waiters[id]; rej(new Error("アプリからの返事がありません")); } }, wait || 15000);
+  });
+}
+const appApi = {
+  load: (from, to) => post("load", { from: +from, to: +to }),
+  save: ev => post("save", ev),
+  remove: k => post("remove", { key: k }),
+  saveSettings: () => post("settings", settings),
+  setCalColor: (id, color) => post("calColor", { id, color }),
+  // 背景の写真。選ぶのは iPhone の写真の一覧(選び終わるまで待つので、待ち時間は長め)。写真は Scriptable の中のファイルにしまう
+  pickPhoto: () => post("bgPick", null, 600000),
+  loadPhoto: () => post("bgLoad"),
+  keepPhoto: v => post("bgSave", v, 60000),
+};
+
+// ---------- ブラウザ: 見本の予定 ----------
+const DEMO_CALS = [
+  { id: "work", title: "仕事", color: "#2f6d6f", writable: true }, { id: "family", title: "家族", color: "#b94a72", writable: true },
+  { id: "me", title: "自分", color: "#4a69c4", writable: true }, { id: "home", title: "家のこと", color: "#3f8f5a", writable: true },
+  { id: "trip", title: "おでかけ", color: "#a87a12", writable: true }, { id: "hol", title: "日本の祝日", color: "#d2333a", writable: false, holiday: true },
+];
+let demo = { added: [], removed: [] };
+function sampleFor(y, m) {
+  let seed = y * 12 + m + 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const days = new Date(y, m + 1, 0).getDate();
+  const out = [];
+  const add = (d, len, title, cal, from, to) => out.push({ key: `s${y}-${m}-${out.length}`, title, cal, allDay: from === undefined,
+    s: +new Date(y, m, d, 0, Math.round((from || 0) * 60)), e: from === undefined ? +new Date(y, m, d + len - 1, 23, 59) : +new Date(y, m, d, 0, Math.round(to * 60)), place: "", memo: "" });
+  const timed = [["朝会", "work", 9, 9.5], ["定例ミーティング", "work", 10, 11], ["Lunch", "work", 12, 13], ["資料の確認", "work", 15, 16.5], ["1on1", "work", 16, 16.5], ["体操教室", "family", 17.5, 18.5], ["歯医者", "me", 10.5, 11.5], ["美容院", "me", 14, 15.5], ["飲み会", "me", 19, 21], ["買い出し", "home", 11, 12], ["打ち合わせ", "work", 10.5, 11.5], ["家族でごはん", "family", 18, 20]];
+  for (let d = 1; d <= days; d++) {
+    const wd = new Date(y, m, d).getDay();
+    const n = wd === 0 || wd === 6 ? Math.floor(rnd() * 2.2) : 1 + Math.floor(rnd() * 3.4);
+    const used = new Set();
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(rnd() * timed.length);
+      if (used.has(i) || ((wd === 0 || wd === 6) && timed[i][1] === "work")) continue;
+      used.add(i);
+      add(d, 1, timed[i][0], timed[i][1], timed[i][2], timed[i][3]);
+    }
+  }
+  add(3 + Math.floor(rnd() * 5), 3, "出張", "work");
+  add(12 + Math.floor(rnd() * 6), 2, "旅行", "trip");
+  add(1 + Math.floor(rnd() * days), 1, "ごみ当番", "home");
+  add(1 + Math.floor(rnd() * days), 1, "誕生日", "family");
+  if (m === 11) { add(25, 1, "クリスマス", "family"); add(27, 1, "大掃除", "home"); add(28, 1, "仕事納め", "work"); add(29, 6, "冬休み", "trip"); add(31, 1, "年越しそば", "home", 23, 24); }
+  const hol = { 0: [[1, "元日"]], 1: [[11, "建国記念の日"], [23, "天皇誕生日"]], 3: [[29, "昭和の日"]], 4: [[3, "憲法記念日"], [4, "みどりの日"], [5, "こどもの日"]], 7: [[11, "山の日"]], 10: [[3, "文化の日"], [23, "勤労感謝の日"]] }[m] || [];
+  for (const [d, t] of hol) add(d, 1, t, "hol");
+  if (m === 0) add(1, 1, "初詣", "family", 10, 11);
+  return out;
+}
+const sampleCache = {};
+function expand(a, from, to) {
+  const r = a.repeat;
+  if (!r || r.freq === "none") return a.e >= +from && a.s <= +to ? [{ ...a }] : [];
+  const out = [], first = new Date(a.s), len = a.e - a.s, until = r.end === "date" ? r.until + DAY - 1 : Infinity, max = r.end === "count" ? r.count : Infinity;
+  const every = r.every || 1;
+  const at = (y, m, d) => new Date(y, m, d, first.getHours(), first.getMinutes());
+  const push = d => { if (+d + len >= +from) out.push({ ...a, key: `${a.key}@${+d}`, s: +d, e: +d + len, rep: true }); };
+  if (r.freq === "weekly" && Array.isArray(r.days) && r.days.length) {
+    // 曜日を選んだ毎週: 1日ずつ進め、選んだ曜日で、間隔に当たる週の日だけ置く
+    const week0 = addDays(dayOf(first), -first.getDay());
+    for (let i = 0, n = 0; n < max && i < 6000; i++) {
+      const d = at(first.getFullYear(), first.getMonth(), first.getDate() + i);
+      if (+d > until || +d > +to) break;
+      if (Math.floor(Math.round((dayOf(d) - week0) / DAY) / 7) % every !== 0 || !r.days.includes(d.getDay())) continue;
+      n++;
+      push(d);
+    }
+    return out;
+  }
+  if (r.freq === "monthly" && (r.by === "nth" || (r.by === "dates" && Array.isArray(r.dates)))) {
+    // 毎月: 選んだ日付(複数)、または 第n◯曜日・最終◯曜日・最終日
+    for (let i = 0, n = 0; n < max && i < 800; i++) {
+      const y = first.getFullYear(), m = first.getMonth() + i * every;
+      const one = new Date(y, m, 1), last = new Date(y, m + 1, 0).getDate();
+      let list;
+      if (r.by === "dates") list = r.dates.map(v => (v < 0 ? last + 1 + v : v));
+      else if (r.wd === "day") list = [r.nth < 0 ? last : r.nth];
+      else if (r.nth < 0) list = [last - ((new Date(y, m, last).getDay() - r.wd + 7) % 7)];
+      else list = [1 + ((r.wd - one.getDay() + 7) % 7) + (r.nth - 1) * 7];
+      let over = false;
+      for (const v of [...new Set(list)].sort((p, q) => p - q)) {
+        if (v < 1 || v > last) continue;
+        const d = at(y, m, v);
+        if (+d < +first) continue;
+        if (+d > until || +d > +to || n >= max) { over = true; break; }
+        n++;
+        push(d);
+      }
+      if (over) break;
+    }
+    return out;
+  }
+  if (r.freq === "yearly" && Array.isArray(r.months) && r.months.length) {
+    // 毎年: 選んだ月(複数)の、開始日と同じ日
+    for (let i = 0, n = 0; n < max && i < 200; i++) {
+      let over = false;
+      for (const m of [...r.months].sort((p, q) => p - q)) {
+        const d = at(first.getFullYear() + i * every, m, first.getDate());
+        if (d.getMonth() !== m || +d < +first) continue;
+        if (+d > until || +d > +to || n >= max) { over = true; break; }
+        n++;
+        push(d);
+      }
+      if (over) break;
+    }
+    return out;
+  }
+  for (let i = 0, n = 0; n < max && i < 4000; i++) {
+    let d;
+    if (r.freq === "daily") d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i * every, first.getHours(), first.getMinutes());
+    else if (r.freq === "weekly") d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i * every * 7, first.getHours(), first.getMinutes());
+    else if (r.freq === "monthly") { d = new Date(first.getFullYear(), first.getMonth() + i * every, first.getDate(), first.getHours(), first.getMinutes()); if (d.getDate() !== first.getDate()) continue; }
+    else { d = new Date(first.getFullYear() + i * every, first.getMonth(), first.getDate(), first.getHours(), first.getMinutes()); if (d.getDate() !== first.getDate()) continue; }
+    if (+d > until || +d > +to) break;
+    n++;
+    if (+d + len >= +from) out.push({ ...a, key: `${a.key}@${+d}`, s: +d, e: +d + len, rep: true });
+  }
+  return out;
+}
+const demoApi = {
+  async load(from, to) {
+    const list = [];
+    for (let d = new Date(from.getFullYear(), from.getMonth() - 1, 1); d <= to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      const k = d.getFullYear() * 12 + d.getMonth();
+      list.push(...(sampleCache[k] ||= sampleFor(d.getFullYear(), d.getMonth())));
+    }
+    const out = list.filter(e => e.e >= +from && e.s <= +to && !demo.removed.includes(e.key));
+    for (const a of demo.added) out.push(...expand(a, from, to));
+    return out;
+  },
+  async save(ev) {
+    const base = ev.key ? ev.key.split("@")[0] : null;
+    const old = base && demo.added.find(a => a.key === base);
+    if (base && !old) demo.removed.push(base);
+    demo.added = demo.added.filter(a => a.key !== base);
+    const repeat = ev.repeat.freq === "keep" ? (old ? old.repeat : { freq: "none" }) : ev.repeat;
+    demo.added.push({ key: "u" + Date.now(), title: ev.title, s: ev.s, e: ev.e, allDay: ev.allDay, cal: ev.cal, place: ev.place, memo: ev.memo, repeat });
+    keepDemo();
+  },
+  async remove(k) {
+    const base = k.split("@")[0];
+    if (base.startsWith("u")) demo.added = demo.added.filter(a => a.key !== base); else demo.removed.push(base);
+    keepDemo();
+  },
+  async saveSettings() { keepDemo(); },
+  async setCalColor(id, color) { const c = calendars.find(x => x.id === id); if (!c || !c.writable) throw new Error("変えられません"); demo.calColors = { ...(demo.calColors || {}), [id]: color }; return true; },
+};
+function keepDemo() { try { localStorage.setItem("calapp-v2", JSON.stringify({ demo, settings })); } catch (e) {} }
+function adoptDemo(d) {
+  if (!d || typeof d !== "object") return;
+  if (d.demo && Array.isArray(d.demo.added) && Array.isArray(d.demo.removed)) demo = d.demo;
+  for (const c of calendars) if (demo.calColors && /^#[0-9a-f]{6}$/i.test(demo.calColors[c.id])) c.color = demo.calColors[c.id];
+  adoptSettings(d.settings);
+}
+const api = inApp ? appApi : demoApi;
+
+// ---------- 読み込んだ予定 ----------
+let rawEvents = [];        // 読み込んだままの予定
+let events = [];           // 使いやすい形にした予定
+let loaded = null;         // 読み込み済みの期間 [from, to]
+// 読み込む期間: 見ている月の1年前から3年先まで(iPhone が1回で返してくれるのは最長4年)
+const spanFor = c => [new Date(c.getFullYear() - 1, c.getMonth(), 1), new Date(c.getFullYear() + 3, c.getMonth(), 0, 23, 59, 59)];
+const idOf = k => String(k).split("@")[0];
+// 繰り返しの決まりを推し量る。
+// iPhone は繰り返しの設定そのものを渡してくれないので、同じ予定(同じ ID)の日付の並びから決まりを読み取る。
+// days = その予定の日付(重複なし・早い順)、until = 読み込んだ期間の終わり。規則的でなければ null を返す
+function guessRule(days, until) {
+  if (days.length < 2) return null;
+  const same = a => a.every(v => v === a[0]);
+  const gaps = days.slice(1).map((d, i) => Math.round((d - days[i]) / DAY));
+  const months = days.slice(1).map((d, i) => (d.getFullYear() - days[i].getFullYear()) * 12 + d.getMonth() - days[i].getMonth());
+  const first = days[0], last = days[days.length - 1];
+  const nthOf = d => (addDays(d, 7).getMonth() !== d.getMonth() ? -1 : Math.ceil(d.getDate() / 7)); // -1 は最終週
+  const nthDay = (y, m, nth, wd) => { // その月の第n◯曜日(-1 は最終)
+    if (nth < 0) { const e = new Date(y, m + 1, 0); return addDays(e, -((e.getDay() - wd + 7) % 7)); }
+    const s = new Date(y, m, 1), d = addDays(s, (wd - s.getDay() + 7) % 7 + (nth - 1) * 7);
+    return d.getMonth() === m ? d : null;
+  };
+  let r = null, next = null;
+  const k = months[0];
+  if (same(months) && k >= 1 && days.every(d => d.getDate() === first.getDate())) {
+    // 毎月・毎年(同じ日付)
+    r = k % 12 === 0 ? { freq: "yearly", every: k / 12 } : { freq: "monthly", every: k };
+    next = new Date(last.getFullYear(), last.getMonth() + k, last.getDate());
+    if (next.getDate() !== last.getDate()) next = null;
+  } else if (same(months) && k >= 1 && days.every(d => d.getDay() === first.getDay())
+      && (days.every(d => nthOf(d) === -1) || same(days.map(d => Math.ceil(d.getDate() / 7))))) {
+    // 毎月 第n◯曜日・最終◯曜日
+    const nth = days.every(d => nthOf(d) === -1) ? -1 : Math.ceil(first.getDate() / 7);
+    r = { freq: "monthly", every: k, by: "nth", nth, wd: first.getDay() };
+    next = nthDay(last.getFullYear(), last.getMonth() + k, nth, first.getDay());
+  } else if (same(gaps)) {
+    // 毎日・毎週・隔週など(間隔がいつも同じ)
+    const g = gaps[0];
+    r = g % 7 === 0 ? { freq: "weekly", every: g / 7, days: [first.getDay()] } : { freq: "daily", every: g };
+    next = addDays(last, g);
+  } else {
+    // 毎週 月・水・金 のように、週の中の決まった曜日
+    const set = [...new Set(days.map(d => d.getDay()))].sort();
+    let n = 0, ok = set.length > 1 && set.length < 7 && gaps.every(g => g < 7);
+    for (let d = first; ok && +d <= +last; d = addDays(d, 1)) if (set.includes(d.getDay())) ok = +d === +days[n++];
+    if (ok) { r = { freq: "weekly", every: 1, days: set }; next = addDays(last, 1); while (!set.includes(next.getDay())) next = addDays(next, 1); }
+  }
+  if (!r) return null;
+  // 次の回が読み込んだ期間に入るはずなのに無ければ、最後の回で終わっている
+  if (next && until && +next <= +until) { r.end = "date"; r.until = +last; } else r.end = "never";
+  return r;
+}
+// 仕事と、それ以外(2026-12-27)。カレンダーごとに「仕事」の印(settings.work)と「常に表示」の印(settings.always)を持ち、
+// settings.calMode(all = 両方 / work = 仕事だけ / home = それ以外だけ)で出す予定を絞る。「常に表示」のカレンダーは、どれを選んでも出す。
+// 仕事のカレンダーが1つも決まっていない間は、切り替えそのものを出さない(modeOn)
+const modeOn = () => settings.work.some(id => !settings.always.includes(id) && !settings.hidden.includes(id) && calendars.some(c => c.id === id));
+const calMode = () => modeOn() ? settings.calMode : "all";
+const passMode = cal => { const m = calMode(); return m === "all" || settings.always.includes(cal) || settings.work.includes(cal) === (m === "work"); };
+function normalize(raw, range) {
+  const until = (range || loaded || [])[1];
+  // 同じ予定(同じ ID)ごとに日付を集める。表示しないカレンダーの分も数える
+  const byId = {};
+  for (const r of raw) (byId[idOf(r.key)] = byId[idOf(r.key)] || new Set()).add(+dayOf(new Date(r.s)));
+  const guess = {};
+  for (const id of Object.keys(byId)) {
+    const days = [...byId[id]].sort((p, q) => p - q).map(t => new Date(t));
+    guess[id] = { many: days.length > 1, rule: guessRule(days, until) };
+  }
+  return raw.filter(r => !settings.hidden.includes(String(r.cal)) && passMode(String(r.cal))).map(r => {
+    const s = new Date(r.s), e = new Date(Math.max(r.s, r.e));
+    const sd = dayOf(s), ed = dayOf(new Date(+e > +s ? +e - 1000 : +e));
+    const cal = calOf(String(r.cal));
+    const span = +ed > +sd;
+    const g = guess[idOf(r.key)];
+    // repeat = 繰り返しの決まり(見本では登録したもの)、guess = 日付の並びから推し量った決まり(アプリの中)
+    return { key: String(r.key), title: r.title || "(名前なし)", s, e, sd, ed, allDay: !!r.allDay, span, solid: !!r.allDay || span, from: hoursOf(s), to: span ? 24 : (hoursOf(e) || 24),
+      cal: cal.id, color: cal.color, calTitle: cal.title, holiday: !!cal.holiday, writable: !!cal.writable, place: r.place || "", memo: r.memo || "",
+      rep: !!r.rep || g.many, repeat: r.repeat || null, guess: r.repeat ? null : g.rule };
+  });
+}
+async function loadAround(center) {
+  const [from, to] = spanFor(center);
+  try {
+    rawEvents = await api.load(from, to);
+    events = normalize(rawEvents, [from, to]);
+    loaded = [from, to];
+  } catch (err) { toast("予定を読み込めませんでした: " + err.message); }
+}
+const covered = (from, to) => loaded && +from >= +loaded[0] && +to <= +loaded[1];
+const eventsBetween = (from, to) => events.filter(e => +e.ed >= +from && +e.sd <= +to);
+const holidayKeys = () => new Set(events.filter(e => e.holiday).map(e => key(e.sd)));
+// 色の帯(終日・数日にまたがる予定)の文字を黒にするか。カレンダーごとの設定(settings.inks: light = 白 / dark = 黒)があればそれを使い、なければ帯の色の明るさで決める
+const darkText = e => { const k = settings.inks[e.cal]; return k ? k === "dark" : light(e.color); };
+function light(hex) { const v = parseInt(hex.slice(1), 16); return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) > 165; }
+
+// ============================================================
+// 表示
+// ============================================================
+let view = "month";
+let shown = new Date(today.getFullYear(), today.getMonth(), 1); // 月・リストで見ている月
+let anchor = addDays(today, -today.getDay());                                            // 週で見ている日
+let dayAt = today;                                                                       // 日で見ている日
+// いま見ている場所(予定の読み込みや、年月を選ぶ画面の基準にする)
+const seen = () => view === "week" ? anchor : view === "day" ? dayAt : shown;
+// いま見ている場所を代表する日(予定を追加するときや、ほかのビューへ移るときの基準)。今日が見えていれば今日
+function focusDay() {
+  if (view === "day") return dayAt;
+  if (view === "week") return +today >= +anchor && +today <= +addDays(anchor, 6) ? today : anchor;
+  return shown.getMonth() === today.getMonth() && shown.getFullYear() === today.getFullYear() ? today : shown;
+}
+let selected = null;
+const track = $("track");
+
+// 1日のマスの幅が、文字の大きさの9倍以上あれば「9:00」、狭ければ「9」と出す
+const wideCell = () => $("vMonth").clientWidth / 7 >= settings.month * 9;
+function barHtml(e, extra, style, text) {
+  const timed = !e.solid;
+  const cls = ["bar", timed ? "timed" : "", !timed && darkText(e) ? "dark" : "", extra].join(" ");
+  const hr = timed && settings.showTime ? `<i class="hr">${e.s.getHours()}${wideCell() ? ":" + pad(e.s.getMinutes()) : ""}</i>` : "";
+  return `<div class="${cls}" style="--c:${e.color};${style}" data-key="${esc(e.key)}">${hr}${esc(text === undefined ? e.title : text)}</div>`;
+}
+// 7日分の予定を、重ならないように段に割り当てる
+function lanesFor(list, ws) {
+  const rows = list.map(e => ({ e, a: Math.max(0, Math.round((e.sd - ws) / DAY)), b: Math.min(6, Math.round((e.ed - ws) / DAY)) }));
+  // 並べる順: 数日にまたがる帯 → 祝日 → 1日だけの帯 → 時刻つきの予定。
+  // またがる帯を先にいちばん上へ置くと、帯の上に空きの段が残りにくい(2026-12-27 に利用者の案で変更。それまでは祝日がいちばん上)
+  const multi = r => r.e.solid && r.b > r.a ? 1 : 0;
+  rows.sort((p, q) => (multi(q) - multi(p)) || (q.e.holiday - p.e.holiday) || (q.e.solid - p.e.solid) || (p.a - q.a) || ((q.b - q.a) - (p.b - p.a)) || (p.e.s - q.e.s));
+  const lanes = [];
+  // 色の帯(終日・数日にまたがる予定)は、その日の時刻つきの予定より必ず上に置く。
+  // 帯は先に詰めて並べ、時刻つきの予定は「その日のいちばん下の帯」より下の段から探す(帯の上の空いた段には入れない。2026-12-27)
+  const floor = Array(7).fill(0); // その日の帯が使っている段の、次の段
+  for (const s of rows) {
+    const from = s.e.solid ? 0 : Math.max(...floor.slice(s.a, s.b + 1));
+    let k = lanes.findIndex((row, i) => i >= from && row.every(x => x.b < s.a || x.a > s.b));
+    if (k < 0) { while (lanes.length < from) lanes.push([]); k = lanes.push([]) - 1; }
+    lanes[k].push(s);
+    s.lane = k;
+    if (s.e.solid) for (let i = s.a; i <= s.b; i++) floor[i] = Math.max(floor[i], k + 1);
+  }
+  return rows;
+}
+
+// ---------- 月 ----------
+// 月表示の「最初の表示」は3通り(設定で選ぶ)。起動したときと「今日」を押したときに、この形で出す
+//   month … 今月を1日から
+//   weeks … 今日のある週から5週間(過ぎた週は出さず、先の予定を多く見せる)
+//   last  … 先週から5週間。今日のある週は2段目に来る(先週の予定も見える)
+// 左右にはらったときは、どの設定でも、毎月1日から1か月ずつ(weeks・last の5週間のページは、今日を基準にした1枚だけ)
+const PAGE_WEEKS = 5;
+let mStart = addDays(today, -today.getDay()); // 5週間のページの最初の日(日曜)
+let roll = false;                             // いま、5週間のページを見ているか
+// 設定が month でも、今日が今月の最後の週にあるときは、最初の表示を「来月の1日から」にする(early。2026-12-29 に利用者の希望で追加)。
+// 今月のページだと今日がいちばん下の段に来て、メニューや帯に重なって見づらいため。来月のページなら、今日のある週がいちばん上に来る。
+// 見出しの年月は、今日の月のまま(refOf)。月末が土曜で、今日が来月のページに入らないときは、今までどおり今月を出す。
+// この表示も、5週間のページと同じ「最初の表示の1枚」として扱う(roll。はらうと、毎月1日からの表示に移る)
+const nextFirst = () => new Date(today.getFullYear(), today.getMonth() + 1, 1);
+const early = () => settings.monthStart === "month" && +today >= +gridStart(nextFirst());
+const homeWeeks = () => early() ? monthPage(nextFirst()).weeks : PAGE_WEEKS; // 最初の表示の1枚が、何週間ぶんか
+const rollSet = () => settings.monthStart !== "month" || early(); // 最初の表示が、ふつうの月のページと違うか(weeks・last、または early)
+const rolling = () => roll && rollSet();
+const leadWeeks = () => settings.monthStart === "last" ? 1 : 0; // 基準の週の前に、何週間ぶん出すか
+// 5週間のページを代表する月(見出しと、ほかの月の日をグレーにする判定に使う)。今日のある月にする(今日が、ほかの月としてグレーや薄い数字にならないように)
+const refOf = () => new Date(today.getFullYear(), today.getMonth(), 1);
+const gridStart = first => addDays(first, -first.getDay()); // その月のページの最初の日(1日のある週の日曜)
+const monthPage = first => ({ start: gridStart(first), weeks: Math.ceil((first.getDay() + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7), ref: first });
+// 5週間のページの隣に出す月。間の日が抜けない範囲で、いちばん先(前)の月にする。
+//   次 … 5週間のページの次の日が入っている月のうち、いちばん後の月
+//   前 … 5週間のページの前の日が入っている月のうち、いちばん前の月
+// (月のページには前後の月の日も入るので、当てはまる月が2つあることがある。5週間のページと同じ週から始まる月は選ばれない)
+function edgeMonth(n) {
+  const step = (m, k) => new Date(m.getFullYear(), m.getMonth() + k, 1);
+  const lastOf = m => { const p = monthPage(m); return addDays(p.start, p.weeks * 7 - 1); };
+  const lim = n > 0 ? addDays(mStart, homeWeeks() * 7) : addDays(mStart, -1);
+  let m = step(lim, n > 0 ? 1 : -1);
+  while (n > 0 ? +gridStart(m) > +lim : +lastOf(m) < +lim) m = step(m, n > 0 ? -1 : 1);
+  return step(m, n - Math.sign(n));
+}
+function pageAt(n) {
+  if (!rolling()) return monthPage(monthAt(n));
+  return n ? monthPage(edgeMonth(n)) : { start: mStart, weeks: homeWeeks(), ref: refOf(), also: early() ? nextFirst().getMonth() : -1 };
+}
+// 月表示を、その日が見える形にする(日を省くと、見ている月が今月なら今日、ほかの月ならその月の1日)。
+// 設定が weeks・last で、その日が「今日を基準にした5週間」に入っていれば、その5週間のページ。そうでなければ、その日のある月を1日から。
+// byMonth を付けると、いつでも月(1日から)にする
+function rollTo(d, byMonth) {
+  const day = d || (shown.getMonth() === today.getMonth() && shown.getFullYear() === today.getFullYear() ? today : shown);
+  mStart = early() ? gridStart(nextFirst()) : addDays(today, -today.getDay() - leadWeeks() * 7);
+  roll = !byMonth && rollSet() && +day >= +mStart && +day < +addDays(mStart, homeWeeks() * 7);
+  if (view === "month") shown = roll ? refOf(mStart) : new Date(day.getFullYear(), day.getMonth(), 1);
+}
+function buildMonth(page) {
+  const m = page.ref.getMonth(), start = page.start, weeks = page.weeks;
+  const hol = holidayKeys();
+  const panel = document.createElement("div");
+  panel.className = "month";
+  for (let w = 0; w < weeks; w++) {
+    const ws = addDays(start, w * 7), we = addDays(ws, 6);
+    const week = document.createElement("div");
+    week.className = "week";
+    let cells = "";
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i);
+      const cls = ["cell", i === 0 ? "sun" : i === 6 ? "sat" : "", hol.has(key(d)) ? "hol" : "", d.getMonth() !== m && d.getMonth() !== page.also ? "other" : "", d.getDate() === 1 && omBadge() ? "first" : "", +d === +today ? "today" : "", selected && +d === +selected ? "sel" : ""].join(" ");
+      cells += `<button class="${cls}" data-day="${+d}" aria-label="${d.getMonth() + 1}月${d.getDate()}日"><span class="num">${d.getDate() === 1 && omBadge() ? `${d.getMonth() + 1}/1` : d.getDate()}</span></button>`;
+    }
+    week.innerHTML = `<div class="cells">${cells}</div><div class="bars"></div>`;
+    panel.appendChild(week);
+    week._list = lanesFor(eventsBetween(ws, we), ws);
+    week._ws = ws;
+  }
+  return panel;
+}
+const monthAt = n => new Date(shown.getFullYear(), shown.getMonth() + n, 1);
+function renderMonth() {
+  track.style.transition = "";
+  track.style.transform = "";
+  track.replaceChildren(buildMonth(pageAt(-1)), buildMonth(pageAt(0)), buildMonth(pageAt(1)));
+  layout();
+}
+// 週の高さに入る段だけ帯を出し、入らない分は「+2」にする
+function layout(root) {
+  for (const week of (root || document).querySelectorAll(".week")) {
+    // 予定を何段出せるか。ふつうの行間で数え、少し詰めればもう1段入るときは、その週だけ行間を詰めて1段増やす(下に余白を残さない)
+    const room = week.clientHeight - 30, fm = settings.month;
+    const rowsAt = (rh, gap) => Math.floor((room + gap) / (rh + gap));
+    let max = Math.max(1, rowsAt(fm * 1.5, 1.5));
+    const list = week._list, ws = week._ws, bars = week.querySelector(".bars");
+    const tight = list.some(s => s.lane >= max) && rowsAt(fm * 1.3, 1) > max;
+    if (tight) max++;
+    bars.style.setProperty("--rh", tight ? fm * 1.3 + "px" : "");
+    bars.style.setProperty("--rg", tight ? "1px" : "");
+    if (!tight) { bars.style.removeProperty("--rh"); bars.style.removeProperty("--rg"); }
+    // 入りきらない日だけ、いちばん下の段を「+2」に使う。入りきる日は、いちばん下の段まで予定を出す
+    const over = Array(7).fill(false);
+    for (const s of list) if (s.lane >= max) for (let i = s.a; i <= s.b; i++) over[i] = true;
+    const fits = s => s.lane < max - 1 || (s.lane === max - 1 && !over.slice(s.a, s.b + 1).some(Boolean));
+    let html = "";
+    const hidden = Array(7).fill(0);
+    for (const s of list) {
+      if (!fits(s)) { for (let i = s.a; i <= s.b; i++) hidden[i]++; continue; }
+      const past = addDays(ws, s.b) < today;
+      html += barHtml(s.e, (s.e.sd < ws ? "cont " : "") + (s.e.ed > addDays(ws, 6) ? "go" : ""), `grid-column:${s.a + 1}/${s.b + 2};grid-row:${s.lane + 1};${past ? "opacity:.5;" : ""}`);
+    }
+    hidden.forEach((n, i) => { if (n) html += `<div class="more" style="grid-column:${i + 1};grid-row:${max}">+${n}</div>`; });
+    bars.innerHTML = html;
+  }
+}
+
+// ---------- 週の時間割 ----------
+const HOUR = 44;
+// 時刻つきで日をまたぐ予定(夜から翌朝までなど、24時間未満のもの)は、時間割の中に日ごとに分けて描く
+const overnight = e => !e.allDay && e.span && +e.e - +e.s < DAY;
+// その日の時間割に置く予定を返す(週・日で共用)。a・b = 始まりと終わりの時刻、k = 何列目か、n = 重なりが全部で何列か
+function dayBlocks(list, d) {
+  const day = list.filter(e => (!e.solid && +e.sd === +d) || (overnight(e) && +e.sd <= +d && +e.ed >= +d)).map(e => {
+    // その日にかかる部分だけを切り出す(始まりの日は開始時刻から24時まで、終わりの日は0時から終了時刻まで)
+    const a = +e.sd === +d ? e.from : 0, b = e.span ? (+e.ed === +d ? (hoursOf(e.e) || 24) : 24) : e.to;
+    return { e, a, b: Math.max(b, Math.min(24, a + 0.42)), cont: +e.sd < +d, go: e.span && +e.ed > +d };
+  }).sort((p, q) => p.a - q.a || q.b - p.b);
+  let group = [], ends = [], groupEnd = -1;
+  const close = () => { for (const s of group) s.n = ends.length; group = []; ends = []; groupEnd = -1; };
+  for (const s of day) {
+    if (group.length && s.a >= groupEnd - 0.001) close();
+    let k = ends.findIndex(end => end <= s.a + 0.001);
+    if (k < 0) k = ends.push(0) - 1;
+    ends[k] = s.b;
+    s.k = k;
+    group.push(s);
+    groupEnd = Math.max(groupEnd, s.b);
+  }
+  close();
+  return day;
+}
+const sundayOf = d => addDays(d, -d.getDay()); // 週ビューを開いたときは、その週の日曜を左端にする
+// 週ビューは、日が横にずっと続く1枚の帯。画面には7日分が見え、横スクロールで前後の日へ行き来する。
+// anchor = いちばん左に見えている日。帯はその前後 W_DAYS 日分を用意し、端に近づいたら作り直して続きを足す
+const W_DAYS = 63, W_BEFORE = 28;
+const wScroll = $("wScroll"), wStrip = $("wStrip");
+let wFirst = null, wColW = 50, wReady = false, wBuilding = false;
+function renderWeek() {
+  const top = wReady ? wScroll.scrollTop : Math.max(0, (Math.min(8, hoursOf(now)) - 0.5) * HOUR);
+  wColW = Math.max(30, (wScroll.clientWidth - 30) / 7);
+  wFirst = addDays(anchor, -W_BEFORE);
+  const last = addDays(wFirst, W_DAYS - 1), hol = holidayKeys();
+  const list = eventsBetween(wFirst, last);
+  const at = d => Math.round((d - wFirst) / DAY); // 帯の中で何日目か
+  // 日付の段
+  let head = "";
+  for (let i = 0; i < W_DAYS; i++) {
+    const d = addDays(wFirst, i), w = d.getDay();
+    head += `<button class="wday ${[w === 0 ? "sun" : w === 6 ? "sat" : "", hol.has(key(d)) ? "hol" : "", +d === +today ? "today" : ""].join(" ")}" data-day="${+d}" style="left:${30 + i * wColW}px;width:${wColW}px">${d.getDate() === 1 ? `<small>${d.getMonth() + 1}月</small>` : ""}${WD[w]}<b>${d.getDate()}</b></button>`;
+  }
+  // 終日・数日にまたがる予定は、日付の下に帯で出す(重ならないよう段に分ける)
+  const bars = list.filter(e => e.solid && !overnight(e)).map(e => ({ e, a: Math.max(0, at(e.sd)), b: Math.min(W_DAYS - 1, at(e.ed)) }));
+  bars.sort((p, q) => (q.e.holiday - p.e.holiday) || (p.a - q.a) || ((q.b - q.a) - (p.b - p.a)) || (p.e.s - q.e.s));
+  const lanes = [];
+  for (const s of bars) {
+    let k = lanes.findIndex(row => row.every(x => x.b < s.a || x.a > s.b));
+    if (k < 0) k = lanes.push([]) - 1;
+    lanes[k].push(s);
+    s.lane = k;
+  }
+  const rowH = settings.week + 7, rows = Math.min(4, lanes.length);
+  const allH = rows ? rows * (rowH + 1.5) + 4 : 0;
+  let all = "";
+  for (const s of bars) {
+    if (s.lane >= rows) continue;
+    all += barHtml(s.e, "", `left:${30 + s.a * wColW}px;width:${(s.b - s.a + 1) * wColW - 2}px;top:${52 + s.lane * (rowH + 1.5)}px;${addDays(wFirst, s.b) < today ? "opacity:.5;" : ""}`);
+  }
+  // 時刻の目盛り
+  let labels = "", html = "";
+  for (let h = 0; h <= 24; h++) {
+    html += `<div class="hline" style="top:${h * HOUR}px"></div>`;
+    if (h > 0 && h < 24) labels += `<div class="hlab" style="top:${h * HOUR}px">${h}</div>`;
+  }
+  // 時刻つきの予定。重なるものは列を分けて横に並べる
+  for (let i = 0; i < W_DAYS; i++) {
+    const d = addDays(wFirst, i), x = i * wColW;
+    html += `<div class="wcol ${+d === +today ? "today" : ""}" style="left:${x}px;width:${wColW}px"></div>`;
+    const day = dayBlocks(list, d);
+    for (const s of day) {
+      const w = wColW / s.n;
+      html += `<div class="blk ${+s.e.e <= +now ? "past" : ""} ${s.cont ? "cont" : ""} ${s.go ? "go" : ""}" data-key="${esc(s.e.key)}" data-day="${+d}" style="--c:${s.e.color};left:${x + s.k * w + 1}px;width:${w - 2}px;top:${s.a * HOUR + 1}px;height:${(s.b - s.a) * HOUR - (s.go ? 0 : 2)}px">${esc(s.e.title)}${s.cont || s.go ? `<small>${s.go ? hm(s.e.from) + "〜翌" : "〜" + hm(hoursOf(s.e.e))}</small>` : ""}</div>`;
+    }
+  }
+  const ti = at(today);
+  if (ti >= 0 && ti < W_DAYS) html += `<div class="nowline" style="left:${ti * wColW}px;width:${wColW}px;top:${hoursOf(now) * HOUR - 1}px"></div>`;
+  const width = 30 + W_DAYS * wColW;
+  wBuilding = true;
+  wStrip.style.width = width + "px";
+  wStrip.innerHTML = `<div class="wtop" style="height:${52 + allH}px"><div class="wcorner">${rows ? `<span style="top:${54}px">終日</span>` : ""}</div>${head}${all}</div>
+    <div class="wgut"><div style="height:${24 * HOUR + 60}px">${labels}</div></div>
+    <div class="winner" style="height:${24 * HOUR + 60}px;width:${W_DAYS * wColW}px">${html}</div>`;
+  // いちばん左が anchor の日になるよう、位置を合わせる
+  wScroll.scrollLeft = W_BEFORE * wColW;
+  wScroll.scrollTop = top;
+  wReady = true;
+  requestAnimationFrame(() => { wBuilding = false; });
+}
+// いま、いちばん左に見えている日
+const weekLeftDay = () => addDays(wFirst, Math.round(wScroll.scrollLeft / wColW));
+let wIdle = 0;
+wScroll.addEventListener("scroll", () => {
+  if (view !== "week" || wBuilding || !wFirst) return;
+  // 見出しの月は、動かしている間も追いかける(見えている7日のまん中の日の月)
+  setTitle(addDays(weekLeftDay(), 3));
+  clearTimeout(wIdle);
+  wIdle = setTimeout(() => {
+    // 止まったら、その位置を覚える。帯の端に近づいていたら、作り直して続きを足す
+    const i = Math.round(wScroll.scrollLeft / wColW);
+    anchor = addDays(wFirst, i);
+    if (i < 10 || i > W_DAYS - 17) renderWeek();
+    setTitle();
+    afterSlide();
+  }, 160);
+}, { passive: true });
+
+// ---------- 日の時間割 ----------
+// 3枚(前の日・その日・次の日)を横に並べておき、左右にはらうと1日ずつめくる。めくり終えたら端の1枚だけ作り足す
+const D_HOUR = 56;
+const dTrack = $("dTrack");
+let dTop = null; // 時間割の縦の位置。めくっても同じ時刻のあたりが見えるよう、3枚でそろえる
+const mdOf = d => `${d.getMonth() + 1}/${d.getDate()}`;
+function buildDay(d) {
+  const list = eventsBetween(d, d), el = document.createElement("div");
+  el.className = "dpanel";
+  el.dataset.day = +d;
+  // 終日・数日にまたがる予定は、上に1件ずつ全文で出す
+  const all = list.filter(e => e.solid && !overnight(e)).sort(sortDay).map(e => `<div class="dbar ${darkText(e) ? "dark" : ""} ${d < today ? "past" : ""}" style="--c:${e.color}" data-key="${esc(e.key)}">${esc(e.title)}${e.span ? `<small>${mdOf(e.sd)}〜${mdOf(e.ed)}</small>` : ""}</div>`).join("");
+  let html = "";
+  for (let h = 0; h <= 24; h++) html += `<div class="hline" style="top:${h * D_HOUR}px"></div>` + (h > 0 && h < 24 ? `<div class="hlab" style="top:${h * D_HOUR}px">${h}:00</div>` : "");
+  for (const s of dayBlocks(list, d)) {
+    const e = s.e, high = (s.b - s.a) * D_HOUR - (s.go ? 0 : 2);
+    const time = s.go ? `${hm(e.from)}〜翌${hm(hoursOf(e.e))}` : s.cont ? `前日${hm(e.from)}〜${hm(hoursOf(e.e))}` : `${hm(e.from)}〜${hm(hoursOf(e.e))}`;
+    // 1列を幅いっぱいに使えるので、予定名のほかに時刻と場所も出す。背が低いものは1行にまとめる
+    html += `<div class="blk ${+e.e <= +now ? "past" : ""} ${s.cont ? "cont" : ""} ${s.go ? "go" : ""} ${high < settings.day * 2.5 ? "short" : ""}" data-key="${esc(e.key)}" style="--c:${e.color};left:calc(${s.k / s.n * 100}% + 1px);width:calc(${100 / s.n}% - 3px);top:${s.a * D_HOUR + 1}px;height:${high}px">${esc(e.title)}<small>${time}${e.place ? "　" + esc(e.place) : ""}</small></div>`;
+  }
+  if (+d === +today) html += `<div class="nowline" style="top:${hoursOf(now) * D_HOUR - 1}px"></div>`;
+  el.innerHTML = `<div class="dall">${all}</div><div class="dscroll"><div class="dinner" style="height:${24 * D_HOUR + 70}px">${html}</div></div>`;
+  return el;
+}
+// 上の帯: その週の7日。日付の下の点は、予定のある日の目印(4件まで)
+function drawDayStrip(at) {
+  const cur = at || dayAt, s0 = sundayOf(cur), hol = holidayKeys();
+  let html = "";
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(s0, i), dots = eventsBetween(d, d).filter(e => !e.holiday).sort(sortDay).slice(0, 4);
+    html += `<button class="${[i === 0 ? "sun" : i === 6 ? "sat" : "", hol.has(key(d)) ? "hol" : "", +d === +today ? "today" : "", +d === +cur ? "on" : ""].join(" ")}" data-day="${+d}" aria-label="${d.getMonth() + 1}月${d.getDate()}日">${WD[i]}<b>${d.getDate()}</b><u>${dots.map(e => `<i style="--c:${e.color}"></i>`).join("")}</u></button>`;
+  }
+  $("dStrip").innerHTML = html;
+}
+// 横向きの右側: 小さな月と、翌日の予定
+function drawDaySide() {
+  if (!duoNow()) return;
+  const first = new Date(dayAt.getFullYear(), dayAt.getMonth(), 1), s0 = sundayOf(first), hol = holidayKeys();
+  const cells = Math.ceil((first.getDay() + new Date(dayAt.getFullYear(), dayAt.getMonth() + 1, 0).getDate()) / 7) * 7;
+  let html = `<div class="dmhead">${dayAt.getMonth() + 1}月<small>${yearLabel(dayAt.getFullYear())}</small></div><div class="dmini">${[...WD].map(w => `<span>${w}</span>`).join("")}`;
+  for (let i = 0; i < cells; i++) {
+    const d = addDays(s0, i), w = d.getDay();
+    html += `<button class="${[w === 0 ? "sun" : w === 6 ? "sat" : "", hol.has(key(d)) ? "hol" : "", d.getMonth() !== dayAt.getMonth() ? "o" : "", +d === +today ? "today" : "", +d === +dayAt ? "on" : ""].join(" ")}" data-day="${+d}"><b>${d.getDate()}</b></button>`;
+  }
+  const next = addDays(dayAt, 1), list = eventsBetween(next, next).sort(sortDay);
+  const name = +next === +today ? "今日" : +next === +addDays(today, 1) ? "明日" : "翌日";
+  html += `</div><button class="dnext" data-day="${+next}"><span>${name} ${mdOf(next)}(${WD[next.getDay()]})</span><i>›</i></button>`;
+  html += list.length ? list.map(e => rowHtml(e, next)).join("") : `<div class="empty">予定はありません</div>`;
+  $("dSide").innerHTML = html;
+}
+const syncDayScroll = all => [...dTrack.children].forEach((p, i) => { if (all || i !== 1) p.lastElementChild.scrollTop = dTop; });
+function renderDay() {
+  if (dTop === null) dTop = Math.max(0, (Math.min(8, hoursOf(now)) - 0.5) * D_HOUR);
+  dTrack.replaceChildren(buildDay(addDays(dayAt, -1)), buildDay(dayAt), buildDay(addDays(dayAt, 1)));
+  syncDayScroll(true);
+  drawDayStrip();
+  drawDaySide();
+}
+// まん中の1枚を縦に動かしたら位置を覚え、めくり始めるときに両隣を同じ位置にそろえる
+dTrack.addEventListener("scroll", e => { if (!busy && dTrack.children[1] && e.target.parentElement === dTrack.children[1]) dTop = e.target.scrollTop; }, true);
+$("dPager").addEventListener("touchstart", () => { if (!busy && dTop !== null) syncDayScroll(false); }, { passive: true });
+function goDay(d) { dayAt = d; refresh(); }
+function slideDay(n) {
+  busy = true;
+  const next = addDays(dayAt, n);
+  setTitle(next);
+  drawDayStrip(next);
+  glide(dTrack, n, () => {
+    dayAt = next;
+    const fresh = buildDay(addDays(dayAt, n));
+    if (n > 0) { dTrack.firstElementChild.remove(); dTrack.append(fresh); } else { dTrack.lastElementChild.remove(); dTrack.prepend(fresh); }
+    fresh.lastElementChild.scrollTop = dTop;
+    drawDayStrip();
+    drawDaySide();
+    setTitle();
+    afterSlide();
+  });
+}
+
+// ---------- リスト ----------
+function rowHtml(e, d) {
+  const nowH = hoursOf(now);
+  let t;
+  if (e.allDay) t = "終日";
+  else if (e.span) t = +d === +e.sd ? `<b>${hm(e.from)}</b>から` : +d === +e.ed ? `<b>${hm(hoursOf(e.e))}</b>まで` : "終日";
+  else t = `<b>${hm(e.from)}</b>${hm(hoursOf(e.e))}`;
+  const multi = e.span ? `・${e.sd.getMonth() + 1}/${e.sd.getDate()}〜${e.ed.getMonth() + 1}/${e.ed.getDate()}` : "";
+  const done = !e.allDay && +e.e <= +now;
+  return `<div class="row ${e.allDay ? "allday" : ""} ${done ? "done" : ""}" style="--c:${e.color}" data-key="${esc(e.key)}" data-day="${+d}" role="button" tabindex="0"><div class="t">${t}</div><div class="c"></div><div class="n"><b>${esc(e.title)}${e.rep ? `<span class="rep">↻</span>` : ""}</b><span>${esc(e.calTitle)}${multi}${e.place ? "・" + esc(e.place) : ""}</span></div><div class="go">›</div></div>`;
+}
+const sortDay = (p, q) => (q.holiday - p.holiday) || (q.allDay - p.allDay) || (p.s - q.s);
+function renderList() {
+  const from = shown, to = new Date(shown.getFullYear(), shown.getMonth() + 2, 0), hol = holidayKeys();
+  let html = "";
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const list = eventsBetween(d, d).sort(sortDay);
+    if (!list.length && +d !== +today) continue;
+    const cls = ["lday", +d === +today ? "today" : "", d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : "", hol.has(key(d)) ? "hol" : ""].join(" ");
+    html += `<div class="${cls}" id="ld${key(d)}"><b>${d.getMonth() + 1}月${d.getDate()}日</b><span>${WD[d.getDay()]}曜日${+d === +today ? "・今日" : ""}</span></div>`;
+    html += list.length ? list.map(e => rowHtml(e, d)).join("") : `<div class="empty" style="padding:12px 0">予定はありません</div>`;
+  }
+  $("vList").innerHTML = html || `<div class="lnone">この期間に予定はありません</div>`;
+}
+
+function scrollListToToday() { const el = $("ld" + key(today)); $("vList").scrollTop = el ? el.offsetTop - $("vList").offsetTop : 0; }
+function setTitle(at) {
+  $("app").classList.toggle("away", awayNow());
+  // どのビューでも、月と年だけを出す(日ビューの日付と曜日は、下の帯で分かる)
+  const d = at || (view === "day" ? dayAt : view === "week" ? addDays(anchor, 3) : shown);
+  $("title").innerHTML = `${d.getMonth() + 1}月<small>${yearLabel(d.getFullYear())}</small><i>▼</i>`;
+}
+function render() {
+  setTitle();
+  $("vMonth").hidden = view !== "month";
+  $("vWeek").hidden = view !== "week";
+  $("vDay").hidden = view !== "day";
+  $("app").classList.toggle("vday", view === "day");
+  $("vList").hidden = view !== "list";
+  $("views").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+  $("views").style.setProperty("--i", ["list", "day", "week", "month"].indexOf(view));
+  $("views").style.setProperty("--fw", view === "list" ? "88px" : "60px");
+  if (view === "month") renderMonth(); else if (view === "week") renderWeek(); else if (view === "day") renderDay(); else renderList();
+}
+// 見ている場所の予定がまだ無ければ読み込んでから描く
+async function refresh(force) {
+  const c = seen();
+  const from = new Date(c.getFullYear(), c.getMonth() - 1, 1), to = new Date(c.getFullYear(), c.getMonth() + 2, 0);
+  // まず手元の予定で描き、足りない分は読み込んでから描き直す
+  if (!force) render();
+  if (force || !covered(from, to)) { await loadAround(c); render(); }
+  if (selected && $("app").classList.contains("open")) fillList(selected);
+}
+
+// 月・週を動かす。n = 1 で次、-1 で前。
+// なめらかにするための工夫:
+//   ・指を離したときの速さを引き継ぐ(速くはらえば速く、ゆっくりなら最後まで減速しながら進む)
+//   ・動き終わったら3枚すべてを作り直すのではなく、端の1枚を外して新しい1枚を足すだけにする(止まった瞬間の引っかかりをなくす)
+let busy = false, swipeSpeed = 0; // swipeSpeed: 指を離したときの速さ(px/ミリ秒)
+const EASE = "cubic-bezier(.25,.1,.25,1)";
+function glide(el, n, done) {
+  const w = el.parentElement.clientWidth || 1;
+  const now = new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+  const dist = Math.max(1, Math.abs(-w - n * w - now));
+  // 動く時間: 速くはらったら短く、そうでなければ残りの距離に合わせる
+  const v = Math.min(swipeSpeed, 3);
+  const ms = Math.round(Math.max(240, Math.min(460, v > 0.3 ? dist / v * 2.4 : 260 + dist / w * 160)));
+  // 出だしの速さを、指を離したときの速さに合わせる(急に速くなったり遅くなったりしないように)。あとはなめらかに減速する
+  const lead = Math.max(0.1, Math.min(1, 0.3 * (v * ms / dist)));
+  swipeSpeed = 0;
+  $("app").classList.add("moving");
+  el.style.transition = `transform ${ms}ms cubic-bezier(.3,${lead.toFixed(3)},.25,1)`;
+  el.style.transform = `translate3d(${-33.3333 - n * 33.3333}%,0,0)`;
+  let finished = false;
+  const end = e => {
+    // 中の部品の動き(色の変化など)が終わった知らせは、取り合わない
+    if (finished || (e && (e.target !== el || e.propertyName !== "transform"))) return;
+    finished = true;
+    el.removeEventListener("transitionend", end);
+    el.style.transition = "none";
+    done();
+    el.style.transform = "";
+    void el.offsetWidth; // 位置を戻したことを確定させてから、次の動きを受け付ける
+    el.style.transition = "";
+    busy = false;
+    $("app").classList.remove("moving");
+  };
+  el.addEventListener("transitionend", end);
+  setTimeout(() => end(), ms + 120);
+}
+// 動かしたあと、その場所の予定がまだ手元になければ読み込んで描き直す
+function afterSlide() {
+  const c = seen();
+  const from = new Date(c.getFullYear(), c.getMonth() - 1, 1), to = new Date(c.getFullYear(), c.getMonth() + 2, 0);
+  if (!covered(from, to)) loadAround(c).then(render).catch(() => {});
+  if (selected && $("app").classList.contains("open")) fillList(selected);
+}
+function slide(n) {
+  if (busy) return;
+  if (view === "day") return slideDay(n);
+  if (view === "list") { shown = monthAt(n); refresh(); $("vList").scrollTop = 0; return; }
+  busy = true;
+  setTitle(pageAt(n).ref);
+  glide(track, n, () => {
+    const left = rolling(); // 5週間のページから離れるか
+    shown = pageAt(n).ref;
+    roll = false;
+    // 5週間のページから離れたときは、両隣を月(1日から)で作り直す(残っている1枚は5週間のページなので、使い回せない)
+    const made = left ? [buildMonth(pageAt(-1)), buildMonth(pageAt(1))] : [buildMonth(pageAt(n > 0 ? 1 : -1))];
+    if (left) track.replaceChildren(made[0], track.children[1 + n], made[1]);
+    else if (n > 0) { track.firstElementChild.remove(); track.append(made[0]); } else { track.lastElementChild.remove(); track.prepend(made[0]); }
+    for (const fresh of made) {
+      layout(fresh);
+      if (selected) fresh.querySelectorAll(".cell").forEach(c => c.classList.toggle("sel", +c.dataset.day === +selected));
+    }
+    setTitle();
+    afterSlide();
+  });
+}
+function snapBack(el) {
+  const t = el || track;
+  t.style.transition = `transform 260ms ${EASE}`;
+  t.style.transform = "";
+  setTimeout(() => { t.style.transition = ""; $("app").classList.remove("moving"); }, 280);
+}
+// 指の速さをはかる(直近 90 ミリ秒ほどの動きから)
+const trail = [];
+const trackFinger = x => { const t = performance.now(); trail.push([x, t]); while (trail.length > 2 && t - trail[0][1] > 90) trail.shift(); };
+const fingerSpeed = () => { if (trail.length < 2) return 0; const a = trail[0], b = trail[trail.length - 1]; return b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0; };
+function setView(v) {
+  if (v === view) return;
+  const from = seen(), focus = focusDay(), wasDay = view === "day";
+  if (v === "week") anchor = sundayOf(focus);
+  else if (v === "day") {
+    // 前に見ていた日が、いま見ている週(月)の中にあれば、その日に戻る。なければ今日か、その週(月)の最初の日
+    const keep = view === "week" ? +dayAt >= +anchor && +dayAt <= +addDays(anchor, 6) : dayAt.getMonth() === shown.getMonth() && dayAt.getFullYear() === shown.getFullYear();
+    if (!keep) dayAt = focus;
+    dTop = null;
+  }
+  else shown = new Date(from.getFullYear(), from.getMonth(), 1);
+  view = v;
+  if (v === "month") rollTo(wasDay ? from : undefined);
+  // iPhone Duo を開いた横向きでは、右の「その日の予定」は月ビューのときだけ出す。
+  // 週・リストに切り替えたら消して画面を広く使い、月に戻ったらまた出す(動きなしで切り替える)
+  const duo = duoNow(), c = $("app").classList;
+  if (duo) {
+    c.add("instant");
+    if (v !== "month" && c.contains("open")) closeSheet();
+    if (v === "month" && !c.contains("open")) openDay(shown.getMonth() === today.getMonth() && shown.getFullYear() === today.getFullYear() ? today : shown);
+    setTimeout(() => c.remove("instant"), 400);
+  }
+  refresh().then(() => {
+    if (view === "week") wScroll.scrollTop = Math.max(0, (Math.min(8, hoursOf(now)) - 0.5) * HOUR);
+    if (view === "list") { scrollListToToday(); }
+    if (duo && view === "month") layout();
+  });
+}
+
+// ============================================================
+// その日の予定のシートと、予定の詳細
+// ============================================================
+let dayEvents = [];
+function fillList(d) {
+  dayEvents = eventsBetween(d, d).sort(sortDay);
+  // 追加ボタンは予定のいちばん下に置く。予定が多くて画面に収まらないときは、下に浮かせていつも見えるようにする
+  $("list").innerHTML = (dayEvents.length ? dayEvents.map(e => rowHtml(e, d)).join("") : `<div class="empty">予定はありません</div>`) + `<div class="addwrap"><button class="addbtn" id="addHere">＋ この日に予定を追加</button></div>`;
+}
+let detailDirect = false; // 詳細を、一覧を通らずに直接開いたか(週・リストの予定を押したとき)
+function showList() { $("detail").hidden = true; $("list").hidden = false; }
+function repeatLabel(e) {
+  // アプリの中では、日付の並びから推し量った決まりを出す。規則的でない繰り返しは「あり」とだけ出す
+  const r = e.repeat || e.guess;
+  if (!r) return e.rep ? "あり" : "なし";
+  if (r.freq === "none") return "なし";
+  let base = r.freq === "weekly" && r.every === 2 ? "隔週" : r.every > 1 ? `${r.every}${UNIT[r.freq]}` : FREQ[r.freq];
+  const nthName = n => (n < 0 ? "最終" : `第${n}`);
+  if (r.freq === "weekly" && Array.isArray(r.days) && r.days.length) base += " " + [...r.days].sort().map(i => WD[i]).join("・");
+  if (r.freq === "monthly" && r.by === "dates" && Array.isArray(r.dates)) base += " " + r.dates.map(v => v + "日").join("・");
+  if (r.freq === "monthly" && r.by === "nth") base += " " + (r.wd === "day" ? (r.nth < 0 ? "最終日" : r.nth + "日") : `${nthName(r.nth)}${WD[r.wd]}曜日`);
+  if (r.freq === "yearly" && Array.isArray(r.months) && r.months.length) base += " " + r.months.map(m => m + 1 + "月").join("・");
+  const u = r.end === "date" ? new Date(r.until) : null;
+  return base + (u ? `(${u.getFullYear()}年${u.getMonth() + 1}月${u.getDate()}日まで)` : r.end === "count" ? `(${r.count}回)` : "");
+}
+function showDetail(k) {
+  const e = events.find(x => x.key === k);
+  if (!e) return;
+  const day = d => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`;
+  const when = e.span ? `${day(e.sd)} 〜 ${day(e.ed)}` : day(e.sd);
+  const time = e.allDay ? "終日" : e.span ? `${hm(e.from)} から ${hm(hoursOf(e.e))} まで` : `${hm(e.from)} 〜 ${hm(hoursOf(e.e))}`;
+  const btns = e.writable
+    ? `<button class="edit" data-edit="${esc(e.key)}">${e.rep ? "編集(繰り返しの予定すべて)" : "編集"}</button><button data-del="${esc(e.key)}">${e.rep ? "繰り返しの予定を削除" : "この予定を削除"}</button>`
+    : `<div class="dnote">このカレンダーの予定は、ここからは変更できません。</div>`;
+  $("detail").innerHTML = `<button class="back" id="back">‹ 一覧に戻る</button>
+    <div class="dtitle" style="--c:${e.color}"><i></i><b>${esc(e.title)}</b></div>
+    <div class="drow"><span>日付</span>${when}</div>
+    <div class="drow"><span>時刻</span>${time}</div>
+    <div class="drow"><span>繰り返し</span>${repeatLabel(e)}</div>
+    <div class="drow"><span>カレンダー</span><em style="--c:${e.color}">${esc(e.calTitle)}</em></div>
+    ${e.place ? `<div class="drow"><span>場所</span>${esc(e.place)}</div>` : ""}
+    ${e.memo ? `<div class="drow memo"><span>メモ</span><div>${esc(e.memo)}</div></div>` : ""}
+    <div class="dbtns">${btns}</div>`;
+  $("detail").dataset.key = k;
+  $("list").hidden = true;
+  $("detail").hidden = false;
+  $("detail").scrollTop = 0;
+  $("detail").style.transition = "";
+  $("detail").style.transform = "";
+}
+function openDay(d, k) {
+  selected = d;
+  document.querySelectorAll(".cell").forEach(c => c.classList.toggle("sel", +c.dataset.day === +d));
+  $("sDay").textContent = `${d.getMonth() + 1}月${d.getDate()}日`;
+  $("sSub").textContent = WD[d.getDay()] + "曜日";
+  $("sToday").hidden = +d !== +today;
+  fillList(d);
+  showList();
+  $("list").scrollTop = 0;
+  $("sheet").style.transform = "";
+  $("app").classList.add("open");
+  relayoutSoon();
+  detailDirect = !!k;
+  if (k) showDetail(k);
+}
+const relayoutSoon = () => setTimeout(layout, 320);
+// 開いている「その日の予定」を、前後の日に替える。月表示で、その日が見えている範囲の外なら、月も送る
+function stepDay(n) {
+  const d = addDays(selected, n);
+  if (view === "month" && !track.children[1].querySelector(`.cell[data-day="${+d}"]`)) {
+    selected = d;
+    shown = new Date(d.getFullYear(), d.getMonth(), 1);
+    rollTo(d, true);
+    refresh().then(() => openDay(d));
+  }
+  openDay(d);
+}
+function closeSheet() {
+  $("app").classList.remove("open");
+  relayoutSoon();
+  $("sheet").style.transform = "";
+  selected = null;
+  document.querySelectorAll(".cell.sel").forEach(c => c.classList.remove("sel"));
+}
+let toastTimer;
+function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3800); }
+
+// ============================================================
+// 予定の追加・編集・削除
+// ============================================================
+let editing = null, formCal = "", formRep = "none", formEnd = "never", formDays = [], formBy = "dates", formDates = [], formMonths = [];
+// 月の切り替わり(設定 otherMonth: badge / gray / both / none)。札とグレーは別々に入り切りできる
+const omBadge = () => ["badge", "both"].includes(settings.otherMonth);
+const omGray = () => ["gray", "both"].includes(settings.otherMonth);
+const chips = (box, items, on, attr) => { $(box).innerHTML = items.map(([k, name, c]) => `<button data-${attr}="${esc(k)}" class="${k === on ? "on" : ""}" ${c ? `style="--c:${c}"` : ""}>${esc(name)}</button>`).join(""); };
+const everyNow = () => Number($("fEvery").value) || 1;
+function drawRepeat() {
+  // 「隔週」は、毎週で間隔が2のこと
+  const items = [["none", "なし"], ["daily", "毎日"], ["weekly", "毎週"], ["biweekly", "隔週"], ["monthly", "毎月"], ["yearly", "毎年"]];
+  if (editing && !editing.repeat) items.unshift(["keep", "変更しない"]);
+  chips("fRep", items, formRep === "weekly" && everyNow() === 2 ? "biweekly" : formRep, "rep");
+  const on = formRep !== "none" && formRep !== "keep";
+  const start = $("fDate").value ? fromIso($("fDate").value) : today;
+  // 毎週: 曜日を選ぶ
+  $("fDaysRow").hidden = formRep !== "weekly";
+  if (formRep === "weekly") {
+    if (!formDays.length) formDays = [start.getDay()];
+    $("fDays").innerHTML = [...WD].map((w, i) => `<button data-day="${i}" class="${formDays.includes(i) ? "on" : ""}">${w}</button>`).join("");
+  }
+  // 毎月: 日付(複数)で選ぶか、第n◯曜日・最終◯曜日・最終日で選ぶ
+  const monthly = formRep === "monthly";
+  $("fByRow").hidden = !monthly;
+  $("fDatesRow").hidden = !monthly || formBy !== "dates";
+  $("fNthRow").hidden = !monthly || formBy !== "nth";
+  if (monthly) {
+    chips("fBy", [["dates", "日付で選ぶ"], ["nth", "曜日で選ぶ"]], formBy, "by");
+    if (!formDates.length) formDates = [start.getDate()];
+    let html = "";
+    for (let v = 1; v <= 31; v++) html += `<button data-date="${v}" class="${formDates.includes(v) ? "on" : ""}">${v}</button>`;
+    $("fDates").innerHTML = html;
+  }
+  // 毎年: 月(複数)を選ぶ
+  $("fMonthsRow").hidden = formRep !== "yearly";
+  if (formRep === "yearly") {
+    if (!formMonths.length) formMonths = [start.getMonth()];
+    let html = "";
+    for (let m = 0; m < 12; m++) html += `<button data-month="${m}" class="${formMonths.includes(m) ? "on" : ""}">${m + 1}月</button>`;
+    $("fMonths").innerHTML = html;
+  }
+  $("fEveryRow").hidden = !on;
+  $("fEndRow").hidden = !on;
+  $("fUnit").textContent = on ? UNIT[formRep] : "";
+  chips("fEnd", [["never", "ずっと"], ["date", "日付まで"], ["count", "回数"]], formEnd, "end");
+  $("fUntilRow").hidden = !on || formEnd !== "date";
+  $("fCountRow").hidden = !on || formEnd !== "count";
+}
+// フォームで選んである繰り返しを、保存する形にまとめる。d1 = 開始の日付。入力に不足があれば { error } を返す
+let repeat0 = "";
+function repeatFromForm(d1) {
+  const repeat = { freq: formRep };
+  if (formRep !== "none" && formRep !== "keep") {
+    repeat.every = Number($("fEvery").value) || 1;
+    // 開始日は必ず繰り返しに含める(含めないと、最初の1回だけ別の日になるため)
+    if (formRep === "weekly") repeat.days = [...new Set([...formDays, d1.getDay()])].sort();
+    if (formRep === "monthly" && formBy === "nth") { repeat.by = "nth"; repeat.nth = Number($("fNth").value); repeat.wd = $("fWd").value === "day" ? "day" : Number($("fWd").value); }
+    if (formRep === "monthly" && formBy === "dates") {
+      const dates = [...new Set([...formDates, d1.getDate()])].sort((p, q) => p - q);
+      if (dates.length > 1) { repeat.by = "dates"; repeat.dates = dates; }
+    }
+    if (formRep === "yearly") {
+      const months = [...new Set([...formMonths, d1.getMonth()])].sort((p, q) => p - q);
+      if (months.length > 1) repeat.months = months;
+    }
+    repeat.end = formEnd;
+    if (formEnd === "date") {
+      if (!$("fUntil").value) return { error: "繰り返しの終了日を選んでください。" };
+      repeat.until = +fromIso($("fUntil").value);
+      if (repeat.until < +d1) return { error: "繰り返しの終了日は、開始の日付以降にしてください。" };
+    }
+    if (formEnd === "count") repeat.count = Number($("fCount").value) || 2;
+  }
+  return repeat;
+}
+function openForm(d, ev) {
+  editing = ev || null;
+  $("fHead").textContent = ev ? "予定を編集" : "予定を追加";
+  $("fTitle").value = ev ? ev.title : "";
+  $("fAll").checked = ev ? ev.allDay : false;
+  $("fDate").value = iso(ev ? ev.sd : d);
+  $("fDate2").value = iso(ev ? ev.ed : d);
+  const h = Math.min(22, Math.max(now.getHours() + 1, 8));
+  $("fFrom").value = ev && !ev.allDay ? `${pad(ev.s.getHours())}:${pad(ev.s.getMinutes())}` : `${pad(h)}:00`;
+  $("fTo").value = ev && !ev.allDay ? `${pad(ev.e.getHours())}:${pad(ev.e.getMinutes())}` : `${pad(h + 1)}:00`;
+  $("fPlace").value = ev ? ev.place : "";
+  $("fMemo").value = ev ? ev.memo : "";
+  const r = ev && (ev.repeat || ev.guess);
+  formRep = ev ? (r ? r.freq : "keep") : "none";
+  formEnd = r && r.end ? r.end : "never";
+  formDays = r && Array.isArray(r.days) ? [...r.days] : [];
+  formBy = r && r.by === "nth" ? "nth" : "dates";
+  formDates = r && Array.isArray(r.dates) ? r.dates.filter(v => v > 0) : [];
+  formMonths = r && Array.isArray(r.months) ? [...r.months] : [];
+  const base = ev ? ev.sd : d;
+  $("fNth").value = String(r && r.by === "nth" ? r.nth : Math.min(5, Math.ceil(base.getDate() / 7)));
+  $("fWd").value = String(r && r.by === "nth" ? r.wd : base.getDay());
+  $("fEvery").value = String((r && r.every) || 1);
+  $("fCount").value = String((r && r.count) || 10);
+  $("fUntil").value = r && r.until ? iso(new Date(r.until)) : "";
+  const writable = calendars.filter(c => c.writable);
+  // 新しい予定は、前回選んだカレンダーを選んでおく。まだ一度も選んでいなければ、未選択にする
+  formCal = ev ? ev.cal : (writable.some(c => c.id === settings.lastCal) ? settings.lastCal : "");
+  chips("fCals", writable.map(c => [c.id, c.title, calOf(c.id).color]), formCal, "cal");
+  $("fFrom").hidden = $("fTo").hidden = $("fAll").checked;
+  drawRepeat();
+  // 開いたときの繰り返しを覚えておく(保存のときに、変えたかどうかを見分ける)
+  const r0 = ev ? repeatFromForm(ev.sd) : null;
+  repeat0 = r0 && !r0.error ? JSON.stringify(r0) : "";
+  $("err").textContent = "";
+  $("save").disabled = false;
+  $("form").scrollTop = 0;
+  $("app").classList.add("form");
+}
+function closeForm() { $("app").classList.remove("form"); }
+async function saveForm() {
+  const fail = t => { $("err").textContent = t; };
+  const title = $("fTitle").value.trim();
+  if (!title) return fail("予定名を入力してください。");
+  if (!$("fDate").value || !$("fDate2").value) return fail("開始と終了の日付を選んでください。");
+  if (!formCal) { $("fCals").scrollIntoView({ block: "center" }); return fail("カレンダーを選んでください。"); }
+  const allDay = $("fAll").checked;
+  const d1 = fromIso($("fDate").value), d2 = fromIso($("fDate2").value);
+  const at = (d, v) => { const [a, b] = (v || "0:0").split(":").map(Number); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), a, b); };
+  const s = allDay ? d1 : at(d1, $("fFrom").value), e = allDay ? new Date(d2.getFullYear(), d2.getMonth(), d2.getDate(), 23, 59) : at(d2, $("fTo").value);
+  if (+d2 < +d1) return fail("終了の日付は、開始の日付以降にしてください。");
+  if (!allDay && +e <= +s) return fail("終了の時刻は、開始の時刻より後にしてください。");
+  let repeat = repeatFromForm(d1);
+  if (repeat.error) return fail(repeat.error);
+  // 繰り返しを触っていなければ、iPhone 側の決まりには手をつけない(推し量った決まりで上書きしないため)
+  // (日付だけ変えたときも「触っていない」と見るため、開いたときの日付でまとめ直して比べる)
+  if (editing && !editing.repeat && JSON.stringify(repeatFromForm(editing.sd)) === repeat0) repeat = { freq: "keep" };
+  $("save").disabled = true;
+  try {
+    // 選んだカレンダーを、次に追加するときの最初の選択にする
+    if (settings.lastCal !== formCal) { settings.lastCal = formCal; api.saveSettings().catch(() => {}); }
+    await api.save({ key: editing ? editing.key : null, title, s: +s, e: +e, allDay, cal: formCal, place: $("fPlace").value.trim(), memo: $("fMemo").value.trim(), repeat });
+  } catch (err) { $("save").disabled = false; return fail("保存できませんでした: " + err.message); }
+  closeForm();
+  if (view === "day") dayAt = d1; else if (view === "week") { if (+d1 < +anchor || +d1 > +addDays(anchor, 6)) anchor = sundayOf(d1); } else if (rolling() && view === "month") { if (+d1 < +mStart || +d1 >= +addDays(mStart, homeWeeks() * 7)) rollTo(d1, true); } else shown = new Date(d1.getFullYear(), d1.getMonth(), 1);
+  await refresh(true);
+  if (view === "day") closeSheet(); else openDay(d1); // 日ビューは、その日の時間割がそのまま答えになるので、一覧は出さない
+}
+async function removeEvent(k) {
+  try { await api.remove(k); } catch (err) { toast("削除できませんでした: " + err.message); return; }
+  const d = selected;
+  await refresh(true);
+  if (d) { showList(); }
+}
+
+// ============================================================
+// 設定、年月の選択
+// ============================================================
+// ---------- 背景の写真 ----------
+// 写真そのものは設定とは別にしまう(大きいため)。bg = { url: 画像, lum: 写真の平均の明るさ 0〜1 }
+let bg = null;
+const BG_KEY = "calapp-bg";
+function loadBg() {
+  // アプリの中では、しまってある写真をあとから受け取る(起動を遅くしないため)
+  if (inApp) { api.loadPhoto().then(v => { if (v && typeof v.url === "string" && v.url.startsWith("data:image/")) { bg = v; applyBg(); if ($("app").classList.contains("set")) drawSettings(); } }).catch(() => {}); return; }
+  try { const v = JSON.parse(localStorage.getItem(BG_KEY)); if (v && typeof v.url === "string" && v.url.startsWith("data:image/")) bg = v; } catch (e) {} }
+function keepBg() {
+  if (inApp) { api.keepPhoto(bg).catch(() => toast("写真を保存できませんでした。開いている間だけ表示します。")); return true; }
+  try { if (bg) localStorage.setItem(BG_KEY, JSON.stringify(bg)); else localStorage.removeItem(BG_KEY); return true; } catch (e) { return false; } }
+// 文字を白にするか。「自動」は、シャドウをかけたあとの写真の明るさで決める
+// 画面の明るさ(設定 theme): auto = iPhone に合わせる / light = いつもライト / dark = いつもダーク
+const schemeQ = matchMedia("(prefers-color-scheme: dark)");
+const darkNow = () => settings.theme === "dark" || (settings.theme !== "light" && schemeQ.matches);
+// 見た目の指定のうち「ダークのとき」の部分を、設定に合わせて いつも効く／いつも効かない に書き換える
+let themeRules = null;
+function applyTheme() {
+  if (!themeRules) {
+    themeRules = [];
+    const walk = rules => { for (const r of rules) { if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) themeRules.push([r, r.media.mediaText]); else if (r.cssRules && r.type !== 1) walk(r.cssRules); } };
+    for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch (e) { /* 読めない指定は飛ばす */ } }
+  }
+  const t = settings.theme;
+  for (const [r, text] of themeRules) {
+    r.media.mediaText = t === "auto" ? text : text.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/g, (m, k) => (k === t ? "(min-width:0px)" : "(max-width:0px)"));
+  }
+  document.documentElement.style.colorScheme = t === "auto" ? "light dark" : t;
+}
+// 使う明るさ(シャドウ・白のレイヤー・文字の色)。side を渡さなければ、いまの iPhone のモードの側
+function bgLook(side) {
+  const k = side || (darkNow() ? "dark" : "light");
+  if (settings.bgMode === "auto") return k === "dark" ? { shade: settings.bgAuto, white: 0, ink: "auto" } : { shade: 0, white: settings.bgAuto, ink: "auto" };
+  return settings.looks[k];
+}
+const inkIsLight = side => { const k = bgLook(side); return k.ink === "light" || (k.ink === "auto" && (bg ? bg.lum : 1) * (1 - k.shade / 100) * (1 - k.white / 100) + k.white / 100 < 0.56); };
+// iPhone のライト・ダークが切り替わったら、写真の明るさも切り替える
+schemeQ.addEventListener("change", () => { applyBg(); if ($("app").classList.contains("set")) drawSettings(); });
+let bgEdit = "light"; // 設定画面で調整している側(ライト用・ダーク用)
+function applyBg() {
+  const c = $("app").classList;
+  c.toggle("photo", !!bg);
+  c.toggle("inkdark", !!bg && !inkIsLight());
+  $("bgimg").style.backgroundImage = bg ? `url("${bg.url}")` : "";
+  c.toggle("plate", !!bg && settings.plate);
+  $("app").style.setProperty("--pa", settings.plateAlpha / 100);
+  const k = bgLook();
+  $("bgshade").style.opacity = bg ? k.shade / 100 : 0;
+  $("bgwhite").style.opacity = bg ? k.white / 100 : 0;
+}
+// 選んだ写真を、画面に合う大きさに縮めて取り込む
+function adoptImage(source, w, h) {
+  const k = Math.min(1, (inApp ? 1400 : 1800) / Math.max(w, h)); // アプリの中では、受け渡しが重くならないよう少し小さめにする
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  cv.getContext("2d").drawImage(source, 0, 0, cv.width, cv.height);
+  // 平均の明るさを、小さく縮めた絵から求める
+  const small = document.createElement("canvas");
+  small.width = small.height = 24;
+  const sx = small.getContext("2d");
+  sx.drawImage(cv, 0, 0, 24, 24);
+  const px = sx.getImageData(0, 0, 24, 24).data;
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+  bg = { url: cv.toDataURL("image/jpeg", 0.82), lum: sum / (px.length / 4) / 255 };
+  if (!keepBg()) toast("写真が大きく、この画面では保存できませんでした。開いている間だけ表示します。");
+  applyBg();
+  drawSettings();
+}
+// アプリの中: iPhone の写真の一覧を Scriptable に開いてもらい、選んだ写真を受け取る
+let picking = false;
+async function pickInApp() {
+  if (picking) return;
+  picking = true;
+  try {
+    const url = await api.pickPhoto();
+    if (!url) return; // 選ばずに閉じた
+    await new Promise((done, fail) => { const img = new Image(); img.onload = () => { adoptImage(img, img.naturalWidth, img.naturalHeight); done(); }; img.onerror = fail; img.src = url; });
+  } catch (e) { toast("写真を選べませんでした。下の「こちら」からも試せます。"); }
+  finally { picking = false; }
+}
+function pickImage(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => { adoptImage(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("この写真は読み込めませんでした。"); };
+  img.src = url;
+}
+// 見本の写真(夕方の空と山のような絵)を、その場で描く
+function sampleImage() {
+  const cv = document.createElement("canvas");
+  cv.width = 900; cv.height = 1400;
+  const x = cv.getContext("2d");
+  const sky = x.createLinearGradient(0, 0, 0, 1400);
+  [[0, "#2b4a8c"], [0.38, "#e58a6b"], [0.6, "#f6d08a"], [1, "#f3e6c8"]].forEach(([p, c]) => sky.addColorStop(p, c));
+  x.fillStyle = sky; x.fillRect(0, 0, 900, 1400);
+  x.fillStyle = "rgba(255,244,214,.95)"; x.beginPath(); x.arc(620, 640, 90, 0, 7); x.fill();
+  [["#6d5a8c", 880, 60], ["#3f3a66", 1010, 90], ["#1f2440", 1160, 70]].forEach(([c, base, amp], n) => {
+    x.fillStyle = c; x.beginPath(); x.moveTo(0, 1400);
+    for (let i = 0; i <= 900; i += 20) x.lineTo(i, base - amp * Math.sin(i / (110 + n * 40) + n * 2) - amp * 0.5 * Math.sin(i / 37 + n));
+    x.lineTo(900, 1400); x.fill();
+  });
+  adoptImage(cv, 900, 1400);
+}
+function drawBgSettings() {
+  // 写真を選ぶ入口: アプリの中では Scriptable に写真の一覧を開いてもらう。見本のページではブラウザの選択を使う
+  $("bgPick").hidden = $("bgAlt").hidden = !inApp;
+  $("bgFileBtn").hidden = $("bgSample").hidden = inApp;
+  $("bgPick").textContent = bg ? "写真を変える" : "写真を選ぶ";
+  $("bgNote").hidden = !!bg;
+  $("bgNow").textContent = bg ? "設定中" : "なし";
+  // 見本: おまかせのときはライト・ダークを並べ、自分で決めるときは調整している側を出す
+  const auto = settings.bgMode === "auto";
+  $("bgStick").classList.toggle("on", !!bg);
+  $("bgPair").hidden = !bg || !auto;
+  $("bgPrev").hidden = !!bg && auto;
+  if (bg && auto) drawBgPair();
+  $("bgPrev").innerHTML = bg ? bgPrevHtml(bgEdit) : "写真はまだ選ばれていません";
+  $("bgOpts").hidden = $("bgClear").hidden = !bg;
+  chips("bgMode", [["auto", "iPhone に合わせる(おまかせ)"], ["manual", "自分で決める"]], settings.bgMode, "bm");
+  chips("bgPlate", [["off", "そのまま(点と文字)"], ["on", "半透明の板を敷く"]], settings.plate ? "on" : "off", "pl");
+  $("bgPlateBox").hidden = !settings.plate;
+  chips("bgPlateA", PLATES.map(v => [String(v), v + "%"]), String(settings.plateAlpha), "pa");
+  $("bgAutoBox").hidden = !auto;
+  $("bgManBox").hidden = auto;
+  $("bgAuto").value = settings.bgAuto;
+  $("bgAutoNow").textContent = settings.bgAuto + "%";
+  for (const b of $("bgSide").children) b.classList.toggle("on", b.dataset.side === bgEdit);
+  $("bgSideNote").textContent = `いま iPhone は${darkNow() ? "ダーク" : "ライト"}モードです。${(darkNow() ? "dark" : "light") === bgEdit ? "ここで直すと、うしろの画面もその場で変わります。" : "ここで直した値は、" + (bgEdit === "dark" ? "ダーク" : "ライト") + "モードにしたときに使います。"}`;
+  const k = settings.looks[bgEdit];
+  $("bgShade").value = k.shade;
+  $("bgShadeNow").textContent = k.shade + "%";
+  $("bgWhite").value = k.white;
+  $("bgWhiteNow").textContent = k.white + "%";
+  chips("bgInk", [["auto", `自動(今は${inkIsLight(bgEdit) ? "白" : "黒"})`], ["light", "白"], ["dark", "黒"]], k.ink, "ink");
+}
+// 見本の中身(side = light / dark の側の明るさで描く)
+function bgPrevHtml(side, cols) {
+  const k = bgLook(side), light = inkIsLight(side);
+  // 月表示の小さな見本: 日付・色の帯・時刻つきの予定。板の有無と濃さも、ここに出る
+  const plate = settings.plate ? `background:rgba(${light ? "0,0,0" : "255,255,255"},${settings.plateAlpha / 100});text-shadow:none` : "";
+  const days = [[["旅行", "#a87a12", 1], ["朝会", "#2f6d6f"], ["Lunch", "#4a69c4"]], [["会議", "#2f6d6f", 1], ["定例", "#b94a72"], ["体操教室", "#3d8a55"]], [["朝会", "#2f6d6f"], ["打ち合わせ", "#4a69c4"]], [["誕生日", "#b94a72", 1], ["Lunch", "#2f6d6f"], ["買い出し", "#3d8a55"]]].slice(0, cols || 4);
+  return `<div class="im" style="background-image:url('${bg.url}')"></div><div class="sh" style="opacity:${k.shade / 100}"></div><div class="wh" style="opacity:${k.white / 100}"></div>
+    <div class="pv" style="grid-template-columns:repeat(${days.length},minmax(0,1fr));color:${light ? "#fff" : "#1c1c1e"};text-shadow:0 1px 2px ${light ? "rgba(0,0,0,.55)" : "rgba(255,255,255,.6)"}">${days.map((d, i) => `<div><b>${14 + i}</b>${d.map(([t, c, solid]) => solid ? `<span class="so" style="--c:${c}">${t}</span>` : `<span class="ti" style="--c:${c};${plate}">${t}</span>`).join("")}</div>`).join("")}</div>`;
+}
+const drawBgPair = () => { $("bgPair").innerHTML = [["light", "ライトのとき"], ["dark", "ダークのとき"]].map(([k, t]) => `<div><p>${t}</p><div class="bgprev">${bgPrevHtml(k, 3)}</div></div>`).join(""); };
+function applySizes() {
+  applyTheme();
+  $("app").classList.toggle("docktop", settings.dock === "top");
+  $("app").classList.toggle("dm", settings.dock === "menu");
+  syncMode();
+  if (settings.dock !== "menu") $("app").classList.remove("mo");
+  syncDock();
+  $("app").classList.toggle("tsq", settings.todayMark === "square");
+  document.body.classList.toggle("nodim", !settings.dimPast);
+  $("app").classList.toggle("ogray", omGray());
+  document.documentElement.style.setProperty("--fm", settings.month + "px");
+  document.documentElement.style.setProperty("--fs", settings.sheet + "px");
+  document.documentElement.style.setProperty("--fw", settings.week + "px");
+  document.documentElement.style.setProperty("--fd", settings.day + "px");
+  document.documentElement.style.setProperty("--fl", settings.list + "px");
+  $("sDemo").style.fontSize = settings.sheet + "px";
+  $("lDemo").style.fontSize = settings.list + "px";
+}
+// 設定のタブ。開いている間は、最後に見ていたタブを覚えておく
+let setTab = "view";
+function drawSetTabs() {
+  const tabs = $("setTabs"), home = settings.setTabs === "bottom" ? $("setFoot") : document.querySelector("#set .sethead");
+  if (tabs.parentElement !== home) { if (settings.setTabs === "bottom") home.prepend(tabs); else home.append(tabs); }
+  for (const b of tabs.children) { const on = b.dataset.tab === setTab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }
+  for (const p of document.querySelectorAll("#set .spane")) p.hidden = p.dataset.pane !== setTab;
+  // 固定する見本を、見出し(とタブ)のすぐ下に止めるための高さ
+  $("set").style.setProperty("--sh", (document.querySelector("#set .sethead").offsetHeight - 14) + "px");
+}
+$("setTabs").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b || b.dataset.tab === setTab) return;
+  setTab = b.dataset.tab;
+  drawSetTabs();
+  $("set").scrollTop = 0;
+});
+// カレンダーごとの、色の帯の文字色を選ぶ欄(色の一覧の上に出す)。見本の帯で、いまの見え方が分かる
+function inkRow(c, color) {
+  const cur = settings.inks[c.id] || "auto", dark = cur === "auto" ? light(color) : cur === "dark";
+  const opts = [["auto", `自動(今は${light(color) ? "黒" : "白"})`], ["light", "白"], ["dark", "黒"]];
+  return `<div class="inksel"><div class="dnote" style="margin:0">色の帯(終日の予定)の文字の色</div><span class="bar ${dark ? "dark" : ""}" style="--c:${color}">予定の見本</span>
+    <div class="cals plain" style="padding:2px 0 2px">${opts.map(([v, t]) => `<button data-inkfor="${esc(c.id)}" data-inkv="${v}" class="${v === cur ? "on" : ""}" aria-pressed="${v === cur}">${t}</button>`).join("")}</div></div>`;
+}
+function drawSettings() {
+  drawSetTabs();
+  // まとめて変える欄: すべてのカレンダーが同じ設定のときだけ、その選択肢に印をつける
+  const inkOf = c => settings.inks[c.id] || "auto";
+  chips("inkAll", [["auto", "すべて自動"], ["light", "すべて白"], ["dark", "すべて黒"]], calendars.length && calendars.every(c => inkOf(c) === inkOf(calendars[0])) ? inkOf(calendars[0]) : "", "ia");
+  chips("themeSel", [["auto", "iPhone に合わせる"], ["light", "いつもライト"], ["dark", "いつもダーク"]], settings.theme, "th");
+  chips("tabPos", [["top", "画面の上"], ["bottom", "画面の下"]], settings.setTabs, "tp");
+  for (const [box, k, cur] of [["mSizes", "month", "mNow"], ["wSizes", "week", "wNow"], ["dSizes", "day", "dNow"], ["lSizes", "list", "lNow"], ["sSizes", "sheet", "sNow"]]) {
+    let html = "";
+    for (let v = SIZE_MIN; v <= SIZE_MAX; v++) html += `<button data-k="${k}" data-v="${v}" class="${settings[k] === v ? "on" : ""}" aria-pressed="${settings[k] === v}">${v}</button>`;
+    $(box).innerHTML = html;
+    $(cur).textContent = settings[k] + "px";
+  }
+  const demoEv = (title, color, solid, h) => ({ key: "", title, color, solid, s: new Date(2000, 0, 1, h) });
+  $("mDemo").innerHTML = barHtml(demoEv("クリスマス", "#b94a72", true, 0), "", "") + barHtml(demoEv("定例ミーティング", "#2f6d6f", false, 10), "", "");
+  $("optTime").checked = settings.showTime;
+  $("optDim").checked = settings.dimPast;
+  $("optDockHide").checked = settings.dockHide;
+  drawBgSettings();
+  chips("dockPos", [["bottom", "画面の下"], ["top", "画面の上"], ["menu", "メニューボタン"]], settings.dock, "dock");
+  chips("todayMark", [["circle", "青い丸"], ["square", "角丸の四角"]], settings.todayMark, "tm");
+  chips("otherMonth", [["badge", "1日に「1/1」の札"], ["gray", "ほかの月を薄いグレーに"]], "", "om");
+  for (const b of $("otherMonth").children) { const on = b.dataset.om === "badge" ? omBadge() : omGray(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
+  chips("monthStart", [["month", "今月の1日から"], ["weeks", "今日の週から5週間"], ["last", "先週から5週間"]], settings.monthStart, "ms");
+  $("workList").innerHTML = `<div class="wkhead"><span></span><b>常に表示</b><b>仕事</b></div>` + calendars.map(c => {
+    const al = settings.always.includes(c.id), w = settings.work.includes(c.id);
+    return `<div class="tog wk" style="--c:${calOf(c.id).color}"><i class="dot"></i><span>${esc(c.title)}</span><label><input type="checkbox" class="rc" data-always="${esc(c.id)}" ${al ? "checked" : ""} aria-label="${esc(c.title)}を常に表示"></label><label><input type="checkbox" class="rc" data-work="${esc(c.id)}" ${w && !al ? "checked" : ""} ${al ? "disabled" : ""} aria-label="${esc(c.title)}を仕事にする"></label></div>`;
+  }).join("");
+  $("calList").innerHTML = calendars.map(c => {
+    const now = calOf(c.id).color.toLowerCase();
+    const pal = c.id !== palFor ? "" : `${inkRow(c, now)}<div class="pal">${PALETTE.map(p => `<button data-color="${p}" data-for="${esc(c.id)}" class="${p === now ? "on" : ""}" style="--c:${p}" aria-label="色 ${p}"></button>`).join("")}<button class="free" data-free="${esc(c.id)}"><i></i>${mixOpen ? "自由に選ぶのを閉じる" : "自由に色を選ぶ"}</button>${settings.colors[c.id] ? `<button class="reset" data-color="" data-for="${esc(c.id)}">このアプリだけの色をやめる</button>` : ""}</div>${!mixOpen ? "" : `<div class="mix">
+      <div class="top"><div class="now"></div><input class="hex" maxlength="7" spellcheck="false" autocapitalize="characters" aria-label="色のコード(#と6けた)"><div class="sys">iPhone の色選択を開く<input type="color" aria-label="iPhone の色選択を開く"></div></div>
+      <label>色あい<input type="range" min="0" max="360" data-m="h" aria-label="色あい"></label>
+      <label>あざやかさ<input type="range" min="0" max="100" data-m="s" aria-label="あざやかさ"></label>
+      <label>明るさ<input type="range" min="0" max="100" data-m="v" aria-label="明るさ"></label>
+      <button class="ok" data-mixok="${esc(c.id)}">この色にする</button></div>`}`;
+    return `<div class="tog" style="--c:${now}"><button class="sw" data-pal="${esc(c.id)}" aria-label="${esc(c.title)}の色を変える"></button><span>${esc(c.title)}</span><input type="checkbox" data-cal="${esc(c.id)}" aria-label="${esc(c.title)}を表示" ${settings.hidden.includes(c.id) ? "" : "checked"}></div>${pal}`;
+  }).join("") || `<div class="dnote">カレンダーがありません。</div>`;
+  paintMix();
+}
+function settingsChanged(reload) {
+  api.saveSettings().catch(() => {});
+  applySizes();
+  applyBg();
+  drawSettings();
+  if (reload) refresh(true); else render();
+}
+let palFor = "";   // 色の一覧を開いているカレンダー
+let mixOpen = false, mix = { h: 180, s: 80, v: 60 }; // 自由に色を作る欄と、その色(色あい 0〜360、あざやかさ・明るさ 0〜100)
+function hsvToHex({ h, s, v }) {
+  s /= 100; v /= 100;
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); };
+  return "#" + f(5) + f(3) + f(1);
+}
+function hexToHsv(hex) {
+  const n = parseInt(hex.slice(1), 16), R = (n >> 16) / 255, G = ((n >> 8) & 255) / 255, B = (n & 255) / 255;
+  const max = Math.max(R, G, B), d = max - Math.min(R, G, B);
+  let h = d === 0 ? 0 : max === R ? ((G - B) / d) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+  h = Math.round(h * 60); if (h < 0) h += 360;
+  return { h, s: max === 0 ? 0 : Math.round(d / max * 100), v: Math.round(max * 100) };
+}
+// 自由に色を作る欄の見た目を、今の色に合わせる(つまみを動かしている間も呼ぶので、作り直さずに書き換える)
+function paintMix(skipHex) {
+  const box = document.querySelector(".mix");
+  if (!box) return;
+  const hex = hsvToHex(mix);
+  box.querySelector(".now").style.background = hex;
+  if (!skipHex) box.querySelector(".hex").value = hex.toUpperCase();
+  box.querySelector(".sys input").value = hex;
+  box.querySelector("[data-m=h]").style.setProperty("--g", "linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)");
+  box.querySelector("[data-m=s]").style.setProperty("--g", `linear-gradient(90deg,${hsvToHex({ h: mix.h, s: 0, v: mix.v })},${hsvToHex({ h: mix.h, s: 100, v: mix.v })})`);
+  box.querySelector("[data-m=v]").style.setProperty("--g", `linear-gradient(90deg,#000,${hsvToHex({ h: mix.h, s: mix.s, v: 100 })})`);
+  for (const k of ["h", "s", "v"]) box.querySelector(`[data-m=${k}]`).value = mix[k];
+}
+let pickYear = today.getFullYear();
+function drawPicker() {
+  $("yNow").textContent = yearLabel(pickYear);
+  const cur = seen();
+  let html = "";
+  for (let m = 0; m < 12; m++) html += `<button data-m="${m}" class="${pickYear === cur.getFullYear() && m === cur.getMonth() ? "on" : ""} ${pickYear === today.getFullYear() && m === today.getMonth() ? "now" : ""}">${m + 1}月</button>`;
+  $("mGrid").innerHTML = html;
+}
+const closeSet = () => $("app").classList.remove("set");
+const closePick = () => $("app").classList.remove("pick");
+
+// ============================================================
+// 操作
+// ============================================================
+let dragged = false;
+$("grid").addEventListener("click", e => { const c = e.target.closest(".cell"); if (c && !dragged) openDay(new Date(+c.dataset.day)); });
+wStrip.addEventListener("click", e => {
+  const day = e.target.closest(".wday");
+  if (day) return openDay(new Date(+day.dataset.day));
+  const blk = e.target.closest(".blk");
+  if (blk) return openDay(new Date(+blk.dataset.day), blk.dataset.key);
+  const bar = e.target.closest(".wtop .bar");
+  if (!bar) return;
+  const ev = events.find(x => x.key === bar.dataset.key);
+  if (ev) openDay(+ev.sd < +anchor ? anchor : ev.sd, ev.key);
+});
+$("vList").addEventListener("click", e => { const r = e.target.closest(".row"); if (r) openDay(new Date(+r.dataset.day), r.dataset.key); });
+// 日ビュー: 予定を押すと詳細、上の帯や小さな月の日付を押すとその日へ
+dTrack.addEventListener("click", e => { const p = e.target.closest(".dpanel"), hit = e.target.closest("[data-key]"); if (p && hit && !dragged) openDay(new Date(+p.dataset.day), hit.dataset.key); });
+$("dStrip").addEventListener("click", e => { const b = e.target.closest("button"); if (b && +b.dataset.day !== +dayAt) goDay(new Date(+b.dataset.day)); });
+$("dSide").addEventListener("click", e => {
+  const r = e.target.closest(".row");
+  if (r) return openDay(new Date(+r.dataset.day), r.dataset.key);
+  const b = e.target.closest("button[data-day]");
+  if (b && +b.dataset.day !== +dayAt) goDay(new Date(+b.dataset.day));
+});
+// ---------- 下の帯を小さく畳む ----------
+// 帯を広げてから DOCK_HOLD ミリ秒、帯を押さずにいると畳む。カレンダーに触れたときは、すぐ畳む。
+// 帯を押す(切り替え・今日・＋)たびに数え直す。畳んだあとは、表示名(‹ 月)を押すと広がる
+const DOCK_HOLD = 4000;
+let dockTimer = 0;
+const dockHides = () => settings.dockHide && settings.dock === "bottom";
+function hideDock() { clearTimeout(dockTimer); if (dockHides()) $("app").classList.add("dockin"); }
+function showDock() {
+  clearTimeout(dockTimer);
+  $("app").classList.remove("dockin");
+  if (dockHides()) dockTimer = setTimeout(hideDock, DOCK_HOLD);
+}
+// 設定が変わったとき: 働かせるなら広げて数え始め、働かせないなら広げたままにする
+function syncDock() {
+  const on = dockHides(), was = $("app").classList.contains("dh");
+  $("app").classList.toggle("dh", on);
+  if (on !== was || !on) showDock();
+}
+// 今日が、いま見ている範囲の外にあるか(畳んでいる間も「今日」を残すかどうかを決める)
+function awayNow() {
+  if (view === "day") return +dayAt !== +today;
+  if (view === "week") return +today < +anchor || +today > +addDays(anchor, 6);
+  // 設定が weeks・last のときは、5週間のページを離れたら(今日が見えていても)残す。「今日」で設定どおりの表示に戻れるように
+  if (view === "month" && rollSet()) return !roll || +today < +mStart || +today >= +addDays(mStart, homeWeeks() * 7);
+  return shown.getFullYear() !== today.getFullYear() || shown.getMonth() !== today.getMonth();
+}
+// 畳んだ形(＋は今までどおりそのまま押せる)から、表示名を押して広げる。広げるための1回目は、表示を切り替えない
+let dockWasIn = false;
+// 畳んだ形に残っている「今日」は、広げずにそのまま今日へ移る(広げると「今日」が指の下から動いて、1回目が空振りになるため)
+const keepsIn = e => dockWasIn && !!e.target.closest("#goToday");
+$("dock").addEventListener("pointerdown", e => { dockWasIn = $("app").classList.contains("dockin"); if (!keepsIn(e)) showDock(); });
+$("dock").addEventListener("click", e => { const keep = keepsIn(e); if (dockWasIn && e.target.closest(".seg")) e.stopPropagation(); dockWasIn = false; if (!keep) showDock(); }, true);
+// めくる動きの邪魔をしないよう、ここでは畳むだけにする
+$("app").addEventListener("pointerdown", e => { if (dockHides() && !e.target.closest("#dock")) hideDock(); }, { passive: true });
+
+$("views").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setView(b.dataset.view); });
+// 仕事と、それ以外の切り替え。帯のボタンは押すたびに 両方→仕事→ほか、メニューの3択はそのまま選ぶ
+const MODE_LABEL = { all: "両方", work: "仕事", home: "ほか" };
+function syncMode() {
+  const m = calMode(), c = $("app").classList;
+  c.toggle("cm", modeOn());
+  c.toggle("cmf", m !== "all");
+  $("modeBtn").textContent = MODE_LABEL[m];
+  $("menuTag").textContent = m === "all" ? "" : MODE_LABEL[m];
+  $("calMode").querySelectorAll("button").forEach(b => { const on = b.dataset.mode === m; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+}
+function setMode(m) {
+  if (!MODE_LABEL[m] || m === calMode()) return;
+  settings.calMode = m;
+  api.saveSettings().catch(() => {});
+  events = normalize(rawEvents, loaded);
+  syncMode();
+  render();
+  if (selected && $("app").classList.contains("open")) fillList(selected);
+}
+$("modeBtn").addEventListener("click", () => setMode({ all: "work", work: "home", home: "all" }[calMode()]));
+$("calMode").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setMode(b.dataset.mode); });
+// メニューボタン(設定 dock = menu): 押すと上に伸びる。中のどれかを選ぶか、ほかの場所に触れると閉じる
+const menuOn = () => settings.dock === "menu";
+function setMenu(on) { on = !!on && menuOn(); $("app").classList.toggle("mo", on); $("menuBtn").setAttribute("aria-expanded", on); }
+$("menuBtn").addEventListener("click", () => setMenu(true));
+$("dock").addEventListener("click", e => { if (menuOn() && e.target.closest("button")) setMenu(false); });
+// ほかの場所に触れて閉じたときは、その1回は閉じるだけにする(下の日付や予定を一緒に押してしまわないように)
+let menuShutAt = 0;
+$("app").addEventListener("pointerdown", e => { if (menuOn() && $("app").classList.contains("mo") && !e.target.closest("#dock,#calMode")) { setMenu(false); menuShutAt = performance.now(); } }, { passive: true });
+$("app").addEventListener("click", e => { if (menuShutAt && performance.now() - menuShutAt < 700 && !e.target.closest("#dock,#menuBtn")) { e.stopPropagation(); e.preventDefault(); } menuShutAt = 0; }, true);
+let shadeSwiped = false;
+$("shade").addEventListener("click", () => { if (shadeSwiped) return; const c = $("app").classList; if (c.contains("form")) closeForm(); else if (c.contains("set")) closeSet(); else if (c.contains("pick")) closePick(); else closeSheet(); });
+$("close").addEventListener("click", closeSheet);
+$("goToday").addEventListener("click", () => {
+  if (duoNow() && $("app").classList.contains("open")) openDay(today); // 右の予定も今日に戻す
+  if (view === "month" && !rollSet()) {
+    const diff = (today.getFullYear() - shown.getFullYear()) * 12 + today.getMonth() - shown.getMonth();
+    if (Math.abs(diff) === 1) return slide(diff);
+  }
+  shown = new Date(today.getFullYear(), today.getMonth(), 1);
+  anchor = sundayOf(today);
+  dayAt = today;
+  rollTo(today);
+  refresh().then(() => { if (view === "list") { scrollListToToday(); } });
+});
+$("fab").addEventListener("click", () => openForm(selected || focusDay()));
+$("cancel").addEventListener("click", closeForm);
+$("save").addEventListener("click", saveForm);
+$("fAll").addEventListener("change", () => { $("fFrom").hidden = $("fTo").hidden = $("fAll").checked; });
+// 開始の時刻を変えたら、終了をその1時間後に合わせる(日をまたぐときは、終了の日付も翌日にする。2026-12-30)
+$("fFrom").addEventListener("change", () => {
+  if (!$("fFrom").value || !$("fDate").value) return;
+  const [h, m] = $("fFrom").value.split(":").map(Number), d = fromIso($("fDate").value);
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h + 1, m);
+  $("fDate2").value = iso(end);
+  $("fTo").value = `${pad(end.getHours())}:${pad(end.getMinutes())}`;
+});
+$("fDate").addEventListener("change", () => { if ($("fDate2").value < $("fDate").value) $("fDate2").value = $("fDate").value; drawRepeat(); });
+$("fDays").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const i = Number(b.dataset.day);
+  formDays = formDays.includes(i) ? formDays.filter(x => x !== i) : [...formDays, i];
+  drawRepeat();
+});
+$("fBy").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; formBy = b.dataset.by; drawRepeat(); });
+$("fRep").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const k = b.dataset.rep;
+  if (k === "biweekly") { formRep = "weekly"; $("fEvery").value = "2"; }
+  else { if (k === "weekly" && everyNow() === 2) $("fEvery").value = "1"; formRep = k; }
+  drawRepeat();
+});
+$("fEvery").addEventListener("change", drawRepeat);
+const toggleIn = (list, v) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+$("fDates").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; formDates = toggleIn(formDates, Number(b.dataset.date)); drawRepeat(); });
+$("fMonths").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; formMonths = toggleIn(formMonths, Number(b.dataset.month)); drawRepeat(); });
+$("fEnd").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; formEnd = b.dataset.end; drawRepeat(); });
+$("fCals").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; formCal = b.dataset.cal; $("err").textContent = ""; $("fCals").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); });
+$("list").addEventListener("click", e => {
+  if (e.target.id === "addHere") { openForm(selected || today); return; }
+  const row = e.target.closest(".row");
+  if (row) { detailDirect = false; showDetail(row.dataset.key); }
+});
+$("list").addEventListener("keydown", e => { const row = e.target.closest(".row"); if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showDetail(row.dataset.key); } });
+$("detail").addEventListener("click", async e => {
+  if (e.target.id === "back") { showList(); return; }
+  const ed = e.target.closest("[data-edit]");
+  if (ed) { const ev = events.find(x => x.key === ed.dataset.edit); if (ev) openForm(ev.sd, ev); return; }
+  const b = e.target.closest("[data-del]");
+  if (!b) return;
+  // 1回目は確認、2回目で消す
+  if (b.classList.contains("sure")) removeEvent(b.dataset.del);
+  else { b.classList.add("sure"); b.textContent = "もう一度押すと削除します"; }
+});
+$("openSet").addEventListener("click", () => { bgEdit = darkNow() ? "dark" : "light"; drawSettings(); $("set").scrollTop = 0; $("app").classList.add("set"); });
+$("setDone").addEventListener("click", closeSet);
+const pickSize = e => { const b = e.target.closest("button"); if (!b) return; settings[b.dataset.k] = Number(b.dataset.v); settingsChanged(false); };
+$("mSizes").addEventListener("click", pickSize);
+$("sSizes").addEventListener("click", pickSize);
+$("wSizes").addEventListener("click", pickSize);
+$("dSizes").addEventListener("click", pickSize);
+$("lSizes").addEventListener("click", pickSize);
+$("monthStart").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b || b.dataset.ms === settings.monthStart) return;
+  settings.monthStart = b.dataset.ms;
+  // 切り替えたら、今日のある場所から見せる
+  shown = new Date(today.getFullYear(), today.getMonth(), 1);
+  rollTo(today);
+  settingsChanged(false);
+});
+$("themeSel").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.theme = b.dataset.th; bgEdit = darkNow() ? "dark" : "light"; settingsChanged(false); });
+$("tabPos").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.setTabs = b.dataset.tp; settingsChanged(false); });
+$("otherMonth").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const badge = omBadge() !== (b.dataset.om === "badge"), gray = omGray() !== (b.dataset.om === "gray"); // 押した方だけ入り切りする
+  settings.otherMonth = badge && gray ? "both" : badge ? "badge" : gray ? "gray" : "none";
+  settingsChanged(false);
+});
+$("todayMark").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.todayMark = b.dataset.tm; settingsChanged(false); });
+$("dockPos").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.dock = b.dataset.dock; settingsChanged(false); setTimeout(layout, 50); });
+$("bgFile").addEventListener("change", e => { pickImage(e.target.files && e.target.files[0]); e.target.value = ""; });
+$("bgFile2").addEventListener("change", e => { pickImage(e.target.files && e.target.files[0]); e.target.value = ""; });
+$("bgPick").addEventListener("click", pickInApp);
+$("bgSample").addEventListener("click", sampleImage);
+$("bgClear").addEventListener("click", () => { bg = null; keepBg(); applyBg(); drawSettings(); });
+// つまみを動かしている間は、作り直さずに見た目だけ変える(指を離したら保存する)
+const bgSlide = (id, key) => {
+  $(id).addEventListener("input", e => {
+    settings.looks[bgEdit][key] = Number(e.target.value);
+    applyBg();
+    $(id + "Now").textContent = e.target.value + "%";
+    $("bgPrev").innerHTML = bgPrevHtml(bgEdit);
+  });
+  $(id).addEventListener("change", () => settingsChanged(false));
+};
+bgSlide("bgShade", "shade");
+bgSlide("bgWhite", "white");
+$("bgAuto").addEventListener("input", e => { settings.bgAuto = Number(e.target.value); applyBg(); $("bgAutoNow").textContent = settings.bgAuto + "%"; drawBgPair(); });
+$("bgAuto").addEventListener("change", () => settingsChanged(false));
+$("bgPlate").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.plate = b.dataset.pl === "on"; settingsChanged(false); });
+$("bgPlateA").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.plateAlpha = Number(b.dataset.pa); settingsChanged(false); });
+$("bgMode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || b.dataset.bm === settings.bgMode) return; settings.bgMode = b.dataset.bm; settingsChanged(false); });
+$("bgSide").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; bgEdit = b.dataset.side; drawSettings(); });
+$("bgInk").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; settings.looks[bgEdit].ink = b.dataset.ink; settingsChanged(false); });
+$("optDim").addEventListener("change", () => { settings.dimPast = $("optDim").checked; settingsChanged(false); });
+$("optDockHide").addEventListener("change", () => { settings.dockHide = $("optDockHide").checked; settingsChanged(false); });
+$("optTime").addEventListener("change", () => { settings.showTime = $("optTime").checked; settingsChanged(false); });
+$("calList").addEventListener("click", e => {
+  const sw = e.target.closest("[data-pal]");
+  if (sw) { palFor = palFor === sw.dataset.pal ? "" : sw.dataset.pal; mixOpen = false; drawSettings(); return; }
+  const inkB = e.target.closest("[data-inkfor]");
+  if (inkB) {
+    if (inkB.dataset.inkv === "auto") delete settings.inks[inkB.dataset.inkfor]; else settings.inks[inkB.dataset.inkfor] = inkB.dataset.inkv;
+    settingsChanged(false);
+    return;
+  }
+  const free = e.target.closest("[data-free]");
+  if (free) {
+    // 自由に選ぶ欄は、今の色から始める
+    mixOpen = !mixOpen;
+    if (mixOpen) mix = hexToHsv(calOf(free.dataset.free).color);
+    drawSettings();
+    if (mixOpen) document.querySelector(".mix").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return;
+  }
+  const ok = e.target.closest("[data-mixok]");
+  const b = ok || e.target.closest("[data-for]");
+  if (!b) return;
+  const id = ok ? ok.dataset.mixok : b.dataset.for, color = ok ? hsvToHex(mix) : b.dataset.color;
+  if (ok) mixOpen = false;
+  const redraw = () => {
+    // 色が変わったので、手元の予定を作り直して描く
+    events = normalize(rawEvents);
+    settingsChanged(false);
+    if (selected && $("app").classList.contains("open")) fillList(selected);
+  };
+  if (!color) { delete settings.colors[id]; redraw(); return; }
+  // iPhone のカレンダーそのものの色を変える。変えられないカレンダー(照会しているものなど)は、このアプリの中だけ色を変える
+  api.setCalColor(id, color).then(() => {
+    const c = calendars.find(x => x.id === id);
+    if (c) c.color = color;
+    delete settings.colors[id];
+    if (!inApp) keepDemo();
+    redraw();
+  }).catch(() => {
+    settings.colors[id] = color;
+    redraw();
+    toast("このカレンダーは iPhone 側の色を変えられないため、このアプリの中だけ色を変えました。");
+  });
+});
+$("inkAll").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  settings.inks = b.dataset.ia === "auto" ? {} : Object.fromEntries(calendars.map(c => [c.id, b.dataset.ia]));
+  settingsChanged(false);
+});
+$("calList").addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.m) { mix[t.dataset.m] = Number(t.value); paintMix(); }
+  else if (t.type === "color") { mix = hexToHsv(t.value); paintMix(); }
+  else if (t.classList.contains("hex")) {
+    const v = t.value.trim().replace(/^#?/, "#");
+    if (/^#[0-9a-f]{6}$/i.test(v)) { mix = hexToHsv(v); paintMix(true); }
+  }
+});
+$("workList").addEventListener("change", e => {
+  const key = e.target.dataset.always ? "always" : e.target.dataset.work ? "work" : "", id = e.target.dataset.always || e.target.dataset.work;
+  if (!key) return;
+  settings[key] = settings[key].filter(x => x !== id);
+  if (e.target.checked) settings[key].push(id);
+  settingsChanged(true);
+});
+$("calList").addEventListener("change", e => {
+  if (!e.target.dataset.cal) return;
+  const id = e.target.dataset.cal;
+  if (!id) return;
+  settings.hidden = settings.hidden.filter(x => x !== id);
+  if (!e.target.checked) settings.hidden.push(id);
+  settingsChanged(true);
+});
+$("title").addEventListener("click", () => { pickYear = seen().getFullYear(); drawPicker(); $("app").classList.add("pick"); });
+$("pickDone").addEventListener("click", closePick);
+$("yPrev").addEventListener("click", () => { pickYear--; drawPicker(); });
+$("yNext").addEventListener("click", () => { pickYear++; drawPicker(); });
+$("mGrid").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; shown = new Date(pickYear, Number(b.dataset.m), 1); anchor = sundayOf(shown); dayAt = shown.getMonth() === today.getMonth() && shown.getFullYear() === today.getFullYear() ? today : shown; rollTo(shown, true); closePick(); refresh(); if (view === "list") $("vList").scrollTop = 0; });
+addEventListener("keydown", e => {
+  if (e.target.matches && e.target.matches("input,textarea,select")) return;
+  if (e.key === "Escape") { setMenu(false); closePick(); closeSet(); closeForm(); closeSheet(); } else if (e.key === "ArrowLeft") slide(-1); else if (e.key === "ArrowRight") slide(1);
+});
+// 画面の大きさや向きが変わったら描き直す。変化を取りこぼさないよう、大きさも定期的に見る
+let lastSize = "";
+// iPhone Duo を開いた横向きのときだけ、右に「その日の予定」を最初から出す(ふつうの iPhone の横向きは高さが足りないので対象外)
+const duoNow = () => matchMedia("(min-width:640px) and (min-height:600px) and (orientation:landscape)").matches;
+let duoWas = false;
+function duoPanel() {
+  if (!started || busy) return;
+  const on = duoNow();
+  if (on === duoWas) return; // 向きが変わったときだけ動く。✕ で閉じたあとに勝手に開き直さない
+  duoWas = on;
+  const c = $("app").classList;
+  if (on && view === "month" && !c.contains("open")) { // 右の予定を出すのは、月ビューのときだけ
+    c.add("instant");
+    openDay(today);
+    layout();
+    setTimeout(() => c.remove("instant"), 400);
+  } else if (!on && c.contains("open") && $("detail").hidden) closeSheet();
+}
+function sizeChanged() {
+  duoPanel();
+  const now = innerWidth + "x" + innerHeight;
+  if (now === lastSize) return;
+  lastSize = now;
+  if (!started || busy) return;
+  if (view === "month") { layout(); setTimeout(layout, 350); } else render();
+}
+addEventListener("resize", sizeChanged);
+addEventListener("orientationchange", () => setTimeout(sizeChanged, 300));
+addEventListener("pageshow", sizeChanged);
+setInterval(sizeChanged, 700);
+// ほかのアプリから戻ってきたら、予定を読み直す(その間にカレンダーが変わっているかもしれないため)
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const c = $("app").classList;
+  if (inApp && Date.now() - hiddenAt > 5000 && !c.contains("form")) refresh(true);
+});
+
+// 月・週: 指で左右に引くと、ついてくる。2割ほど引くか、すばやくはらうと次へ
+function swipePager(area, el, ratio) {
+  let x0 = 0, y0 = 0, dir = "", dx = 0, moved = false;
+  area.addEventListener("touchstart", e => {
+    if (busy) { dir = "no"; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dir = ""; dx = 0; dragged = false; moved = false; trail.length = 0;
+  }, { passive: true });
+  area.addEventListener("touchmove", e => {
+    if (dir === "no" || busy) return;
+    dx = e.touches[0].clientX - x0;
+    const dy = e.touches[0].clientY - y0;
+    if (!dir && Math.abs(dx) + Math.abs(dy) > 8) dir = Math.abs(dx) > Math.abs(dy) * ratio ? "x" : "y";
+    if (dir !== "x") return;
+    dragged = true;
+    trackFinger(e.touches[0].clientX);
+    if (!moved) { moved = true; $("app").classList.add("moving"); el.style.transition = "none"; }
+    el.style.transform = `translate3d(calc(-33.3333% + ${dx}px),0,0)`;
+  }, { passive: true });
+  const end = () => {
+    if (dir !== "x" || busy) { dir = ""; return; }
+    dir = "";
+    const v = fingerSpeed();
+    // 速くはらったときは、その向きへ。そうでなければ、引いた量で決める
+    const go = Math.abs(v) > 0.3 && Math.sign(v) === Math.sign(dx) && Math.abs(dx) > 12 ? true : Math.abs(dx) > area.clientWidth * 0.22 && !(Math.abs(v) > 0.3 && Math.sign(v) !== Math.sign(dx));
+    swipeSpeed = Math.abs(v);
+    if (go) slide(dx < 0 ? 1 : -1); else { swipeSpeed = 0; snapBack(el); }
+    setTimeout(() => { dragged = false; }, 60);
+  };
+  area.addEventListener("touchend", end, { passive: true });
+  area.addEventListener("touchcancel", end, { passive: true });
+}
+swipePager($("grid"), track, 1);
+swipePager($("dPager"), dTrack, 1.5); // 縦のスクロールが主なので、はっきり横に動かしたときだけめくる
+
+// その日の予定の画面を、左右にはらったとき。画面のどこからはらってもよい(見出しや下の余白でも効く)
+//   詳細を見ているとき … 右へはらうと、ひとつ前に戻る。一覧から開いたなら一覧へ、週やリストから直接開いたなら元の画面へ
+//   一覧を見ているとき … 左右にはらうと、前後の日に替わる。下から出したときも、横向きで右側に出ているときも同じ
+//   (横向きの右側は、以前は「右へはらうと閉じる」だったが、日を替えられるほうがよいとの希望で 2026-12-30 に変更。閉じるのは ✕ だけ)
+(function () {
+  const sheet = $("sheet"), detail = $("detail");
+  let x0 = 0, y0 = 0, t0 = 0, dir = "", el = null, dayMode = false;
+  sheet.addEventListener("touchstart", e => {
+    el = !detail.hidden ? detail : null;
+    dayMode = !el && !$("list").hidden && !!selected;
+    if (dayMode) el = $("list");
+    if (!el || e.target.closest("input,textarea,select")) { dir = "no"; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); dir = "";
+  }, { passive: true });
+  sheet.addEventListener("touchmove", e => {
+    if (dir === "no") return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!dir && Math.abs(dx) + Math.abs(dy) > 8) dir = (dx > 0 || dayMode) && Math.abs(dx) > Math.abs(dy) * (dayMode ? 1.5 : 1.2) ? "x" : "y";
+    if (dir !== "x") return;
+    // 横に動かしている間は、下スワイプで閉じる処理に渡さない
+    e.stopImmediatePropagation();
+    if (e.cancelable) e.preventDefault();
+    el.style.transition = "none";
+    el.style.transform = `translateX(${dayMode ? dx : Math.max(0, dx)}px)`;
+  }, { passive: false });
+  const end = e => {
+    if (dir !== "x") return;
+    dir = "";
+    e.stopImmediatePropagation();
+    const dx = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX - x0 : 0;
+    if (dayMode) {
+      const list = el, n = dx < 0 ? 1 : -1, far = Math.abs(dx);
+      if (!(far > list.clientWidth * 0.25 || (Date.now() - t0 < 350 && far > 30))) {
+        list.style.transition = "transform .2s ease-out"; list.style.transform = "";
+        setTimeout(() => { list.style.transition = ""; }, 220);
+        return;
+      }
+      // いまの一覧を はらった向きへ送り出し、次の日の一覧を反対側から入れる
+      list.style.transition = "transform .13s ease-in";
+      list.style.transform = `translateX(${-n * 105}%)`;
+      setTimeout(() => {
+        stepDay(n);
+        list.style.transition = "none";
+        list.style.transform = `translateX(${n * 60}%)`;
+        list.offsetWidth;
+        list.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)";
+        list.style.transform = "";
+        setTimeout(() => { list.style.transition = ""; }, 240);
+      }, 130);
+      return;
+    }
+    const go = dx > el.clientWidth * 0.25 || (Date.now() - t0 < 350 && dx > 30);
+    const target = el;
+    target.style.transition = "transform .2s ease-out";
+    if (!go) { target.style.transform = ""; return; }
+    target.style.transform = "translateX(105%)";
+    setTimeout(() => {
+      if (detailDirect) closeSheet(); else showList();
+      setTimeout(() => { target.style.transition = ""; target.style.transform = ""; }, detailDirect ? 320 : 0);
+    }, 190);
+  };
+  sheet.addEventListener("touchend", end);
+  sheet.addEventListener("touchcancel", end);
+})();
+
+// 日ビューの右側(横向きで出る、小さな月と翌日の予定): 左右にはらうと前後の日へ(左の時間割をはらったときと同じ。2026-12-30)
+let sx = 0, sy = 0;
+$("dSide").addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+$("dSide").addEventListener("touchend", e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) slideDay(dx < 0 ? 1 : -1); }, { passive: true });
+// 週・日ビュー: 時間割の空いたところを長押しして、そのままなぞると、その範囲で予定の追加画面を開く(2026-12-30)
+//   すぐ動かしたとき … 今までどおり(スクロール、横スクロール、前後の日へ)
+//   指を止めて HOLD_MS 待ったとき … 押した位置に1時間の枠が出る。なぞると枠が伸び縮みし、離すと追加画面が開く(時刻は15分単位)
+//   予定の箱の上では始まらない(押すと詳細が開くのは今までどおり)。空いたところから始めて、予定のある時間までなぞることはできる
+const HOLD_MS = 420, SNAP = 4; // SNAP = 1時間を何等分するか(4 = 15分)
+function holdToAdd(root, find) {
+  let timer = 0, info = null, x0 = 0, y0 = 0, ghost = null, anchor = 0, a = 0, b = 0, moved = false;
+  const hourAt = y => (y - info.box.getBoundingClientRect().top) / info.hour;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  const drop = () => { stop(); if (ghost) ghost.remove(); ghost = null; info = null; };
+  const paint = () => {
+    ghost.style.top = a * info.hour + 1 + "px";
+    ghost.style.height = (b - a) * info.hour - 2 + "px";
+    ghost.innerHTML = info.narrow ? `${hm(a)}<br>${hm(b)}` : `新しい予定　${hm(a)}〜${hm(b)}`;
+  };
+  root.addEventListener("touchstart", e => {
+    drop();
+    if (e.touches.length !== 1 || busy) return;
+    info = find(e.target, e.touches[0]);
+    if (!info) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; moved = false;
+    timer = setTimeout(() => {
+      timer = 0;
+      if (!info || !info.box.isConnected) { info = null; return; }
+      anchor = Math.min(23.75, Math.max(0, Math.floor(hourAt(y0) * SNAP) / SNAP));
+      a = anchor; b = Math.min(24, anchor + 1);
+      ghost = document.createElement("div");
+      ghost.className = "newev";
+      ghost.style.left = info.left; ghost.style.width = info.width;
+      info.box.appendChild(ghost);
+      paint();
+    }, HOLD_MS);
+  }, { passive: true });
+  root.addEventListener("touchmove", e => {
+    if (!info) return;
+    const t = e.touches[0];
+    if (!ghost) { if (Math.abs(t.clientX - x0) + Math.abs(t.clientY - y0) > 8) drop(); return; } // 待っている間に動かしたら、スクロールに任せる
+    // 枠が出たあとは、スクロールやページ送りをさせない
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    if (!moved && Math.abs(t.clientY - y0) < 10) return; // 少し揺れただけなら、1時間の枠のまま
+    moved = true;
+    const cur = Math.min(24, Math.max(0, Math.round(hourAt(t.clientY) * SNAP) / SNAP));
+    if (cur > anchor) { a = anchor; b = Math.max(cur, anchor + 1 / SNAP); } else { a = cur; b = anchor + 1 / SNAP; }
+    paint();
+  }, { passive: false });
+  root.addEventListener("touchend", e => {
+    if (!ghost) { drop(); return; }
+    if (e.cancelable) e.preventDefault(); // このあとの「押した」扱い(クリック)を出さない
+    e.stopPropagation();
+    const day = info.day, from = a, to = b, g = ghost;
+    ghost = null; info = null;
+    openForm(day);
+    const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, Math.round(to * 60));
+    $("fAll").checked = false;
+    $("fFrom").hidden = $("fTo").hidden = false;
+    $("fFrom").value = `${pad(Math.floor(from + 1e-6))}:${pad(Math.round(from * 60) % 60)}`;
+    $("fDate2").value = iso(end);
+    $("fTo").value = `${pad(end.getHours())}:${pad(end.getMinutes())}`;
+    setTimeout(() => g.remove(), 320); // 追加画面が出きってから消す
+  });
+  root.addEventListener("touchcancel", drop);
+  // 待っている間に、押した時間割そのものがスクロールしたら取り消す。
+  // 日ビューでは、指を置いた瞬間に両隣の2枚の縦位置をそろえるので(syncDayScroll)、そのスクロールは数えない(数えると、一度スクロールしたあとは毎回取り消されてしまう)
+  root.addEventListener("scroll", e => { if (!ghost && info && e.target.contains && e.target.contains(info.box)) drop(); }, { passive: true, capture: true });
+  root.addEventListener("contextmenu", e => e.preventDefault());
+}
+// 週: 押した列で日を、縦の位置で時刻を決める
+holdToAdd(wScroll, (target, t) => {
+  const box = target.closest(".winner");
+  if (!box || target.closest(".blk") || view !== "week") return null;
+  const i = Math.floor((t.clientX - box.getBoundingClientRect().left) / wColW);
+  if (i < 0 || i >= W_DAYS) return null;
+  return { box, day: addDays(wFirst, i), hour: HOUR, left: i * wColW + 1 + "px", width: wColW - 2 + "px", narrow: wColW < 110 };
+});
+// 日: まん中の1枚(いま見ている日)だけ
+holdToAdd(dTrack, target => {
+  const box = target.closest(".dinner"), panel = target.closest(".dpanel");
+  if (!box || !panel || panel !== dTrack.children[1] || target.closest(".blk") || view !== "day") return null;
+  return { box, day: new Date(+panel.dataset.day), hour: D_HOUR, left: "1px", width: "calc(100% - 3px)", narrow: false };
+});
+// リスト: 左右にはらうと前後の月へ
+let lx = 0, ly = 0;
+$("vList").addEventListener("touchstart", e => { lx = e.touches[0].clientX; ly = e.touches[0].clientY; }, { passive: true });
+$("vList").addEventListener("touchend", e => { const dx = e.changedTouches[0].clientX - lx, dy = e.changedTouches[0].clientY - ly; if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 2.5) slide(dx < 0 ? 1 : -1); }, { passive: true });
+// ダブルタップや、つまむ操作で画面が拡大しないようにする
+document.addEventListener("dblclick", e => e.preventDefault());
+for (const name of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(name, e => e.preventDefault());
+
+// シートを下にはらうと閉じる。中のリストを上までスクロールしてあるときだけ、シートごと動かす
+function swipeToClose(sheet, scrollers, close) {
+  let y0 = null, t0 = 0, moving = false;
+  const atTop = () => scrollers().every(el => el.scrollTop <= 0);
+  // 広い画面では、その日の予定は右側に出ているので、下にはらう動きは使わない
+  const side = () => sheet.id === "sheet" && matchMedia("(min-width:640px) and (orientation:landscape)").matches;
+  sheet.addEventListener("touchstart", e => { y0 = side() || e.target.closest("input,textarea,select") ? null : e.touches[0].clientY; t0 = Date.now(); moving = false; }, { passive: true });
+  sheet.addEventListener("touchmove", e => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (!moving) {
+      if (dy > 6 && atTop()) { moving = true; sheet.style.transition = "none"; } else if (dy < -6 || !atTop()) { y0 = null; return; } else return;
+    }
+    e.preventDefault();
+    sheet.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  }, { passive: false });
+  const end = e => {
+    if (y0 === null || !moving) { y0 = null; return; }
+    const dy = e.changedTouches[0].clientY - y0;
+    const fast = Date.now() - t0 < 280 && dy > 40;
+    y0 = null;
+    moving = false;
+    sheet.style.transition = "";
+    sheet.style.transform = "";
+    if (dy > sheet.clientHeight * 0.28 || fast) close();
+  };
+  sheet.addEventListener("touchend", end);
+  sheet.addEventListener("touchcancel", end);
+}
+swipeToClose($("sheet"), () => [$("list"), $("detail")].filter(el => !el.hidden), closeSheet);
+swipeToClose($("form"), () => [$("form")], closeForm);
+swipeToClose($("set"), () => [$("set")], closeSet);
+swipeToClose($("pick"), () => [], closePick);
+// シートより上の暗い部分で下にはらっても、いちばん手前のシートを閉じる
+(function () {
+  const shade = $("shade");
+  const top = () => { const c = $("app").classList; return c.contains("form") ? [$("form"), closeForm] : c.contains("set") ? [$("set"), closeSet] : c.contains("pick") ? [$("pick"), closePick] : c.contains("open") ? [$("sheet"), closeSheet] : null; };
+  let y0 = null, t0 = 0, cur = null, moving = false;
+  shade.addEventListener("touchstart", e => { cur = top(); y0 = cur ? e.touches[0].clientY : null; t0 = Date.now(); moving = false; }, { passive: true });
+  shade.addEventListener("touchmove", e => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (!moving) { if (dy > 6) { moving = true; cur[0].style.transition = "none"; } else return; }
+    e.preventDefault();
+    cur[0].style.transform = `translateY(${Math.max(0, dy)}px)`;
+  }, { passive: false });
+  const end = e => {
+    if (y0 === null || !moving) { y0 = null; return; }
+    const dy = e.changedTouches[0].clientY - y0;
+    const fast = Date.now() - t0 < 280 && dy > 40;
+    y0 = null;
+    moving = false;
+    cur[0].style.transition = "";
+    cur[0].style.transform = "";
+    if (dy > cur[0].clientHeight * 0.28 || fast) cur[1]();
+    // はらった直後のタップ扱いで、もう一度閉じる動きが出ないようにする
+    shadeSwiped = true;
+    setTimeout(() => { shadeSwiped = false; }, 350);
+  };
+  shade.addEventListener("touchend", end);
+  shade.addEventListener("touchcancel", end);
+})();
+// マウスでは、つまみを下に引くと閉じる
+let gy = null;
+$("grab").addEventListener("pointerdown", e => { if (e.pointerType === "touch") return; gy = e.clientY; $("grab").setPointerCapture(e.pointerId); $("sheet").style.transition = "none"; });
+$("grab").addEventListener("pointermove", e => { if (gy !== null) $("sheet").style.transform = `translateY(${Math.max(0, e.clientY - gy)}px)`; });
+const drop = e => { if (gy === null) return; const dy = e.clientY - gy; gy = null; $("sheet").style.transition = ""; if (dy > 70) closeSheet(); else $("sheet").style.transform = ""; };
+$("grab").addEventListener("pointerup", drop);
+$("grab").addEventListener("pointercancel", drop);
+
+// ============================================================
+// 始める
+// ============================================================
+(function fillRepeatSelects() {
+  $("fNth").innerHTML = [[1, "第1"], [2, "第2"], [3, "第3"], [4, "第4"], [5, "第5"], [-1, "最終"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  $("fWd").innerHTML = [...WD].map((w, i) => `<option value="${i}">${w}曜日</option>`).join("") + `<option value="day">日(最終なら月末)</option>`;
+})();
+(function fillSelects() {
+  let a = "", b = "";
+  for (let i = 1; i <= 12; i++) a += `<option value="${i}">${i}</option>`;
+  for (let i = 2; i <= 60; i++) b += `<option value="${i}">${i}</option>`;
+  $("fEvery").innerHTML = a;
+  $("fCount").innerHTML = b;
+})();
+function start(saved) {
+  if (inApp) { calendars = (BOOT.calendars || []).map(c => ({ ...c, id: String(c.id) })); adoptSettings(BOOT.settings); $("sampleTag").hidden = true; }
+  else { calendars = DEMO_CALS; try { adoptDemo(JSON.parse(localStorage.getItem("calapp-v2"))); } catch (e) {} adoptDemo(saved); }
+  loadBg();
+  applySizes();
+  applyBg();
+  // ウィジェットで日付を押して開いたときは、その日のある月を出して、その日の予定を開く
+  const asked = inApp && Number.isFinite(BOOT.day) && BOOT.day > 0 ? dayOf(new Date(BOOT.day)) : null;
+  if (asked) { shown = new Date(asked.getFullYear(), asked.getMonth(), 1); anchor = sundayOf(asked); rollTo(asked); } else rollTo(today);
+  // ウィジェットを押して開いたときは、決められたビューで始める(URL の view。week = 週、day = 日、list = リスト。無ければ月)。
+  // 最初に描く前に切り替えておくので、月ビューが一瞬見えることはない。週は今週(日付つきならその週)、日は今日(日付つきならその日)
+  const firstView = inApp && ["week", "day", "list"].includes(BOOT.view) ? BOOT.view : null;
+  if (firstView) { view = firstView; if (firstView === "day") { dayAt = asked || today; dTop = null; } }
+  setTitle();
+  // アプリでは、最初の予定を Scriptable が先に入れてくれる
+  if (inApp && Array.isArray(BOOT.events) && BOOT.range) {
+    rawEvents = BOOT.events;
+    loaded = [new Date(BOOT.range[0]), new Date(BOOT.range[1])];
+    events = normalize(rawEvents);
+    render();
+    started = true;
+    if (firstView) {
+      // 月ビュー以外で始めたときは、その日の予定のシートは開かない(setView で切り替えたときと同じ状態にする)
+      if (firstView === "week") wScroll.scrollTop = Math.max(0, (Math.min(8, hoursOf(now)) - 0.5) * HOUR);
+      if (firstView === "list") scrollListToToday();
+      duoPanel();
+    } else if (asked) setTimeout(() => openDay(asked), 350); else duoPanel();
+  } else refresh(true).then(() => { started = true; duoPanel(); });
+}
+if (!inApp) window.claude?.hot?.snapshot(() => ({ demo, settings }));
+if (!inApp && window.claude?.hot?.ready) window.claude.hot.ready(start); else start(inApp ? null : window.claude?.hot?.data);
+</script>
+</body>
+</html>
