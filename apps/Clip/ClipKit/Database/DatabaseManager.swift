@@ -247,12 +247,14 @@ public extension DatabaseManager
                     fetchRequest.includesPendingChanges = false
                     fetchRequest.fetchLimit = 1
                     
+                    // 自分用の追加: ショートカット経由の保存と、アプリを開いたときの保存がほぼ同時に走っても、
+                    // 「直前の項目と比べる → 保存する」が1つずつ順番に行われるようにする。
+                    DatabaseManager.saveLock.lock()
+                    defer { DatabaseManager.saveLock.unlock() }
+                    
                     if let previousItem = try context.fetch(fetchRequest).first
                     {
-                        let representations = pasteboardItem.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
-                        let previousRepresentations = previousItem.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
-
-                        guard representations != previousRepresentations else {
+                        guard !pasteboardItem.hasSameContent(as: previousItem) else {
                             throw PasteboardError.duplicateItem
                         }
                     }
@@ -282,5 +284,53 @@ public extension DatabaseManager
         {
             completionHandler(.failure(error))
         }
+    }
+}
+
+// 自分用の追加: 直前の項目と同じ内容かどうかの判定
+private extension DatabaseManager
+{
+    static let saveLock = NSLock()
+}
+
+private extension PasteboardItem
+{
+    /// 元のコードは、保存した形式(書式なし・書式付き・URL)が全部そろって同じときだけ、同じ内容とみなしていた。
+    /// ショートカット経由では書式なしの文字だけが、アプリを開いたときは書式付きも一緒に保存されるので、
+    /// 同じコピーが別物と判定されて二重に登録されていた。ここでは、文字そのものが同じなら同じ内容とみなす。
+    func hasSameContent(as other: PasteboardItem) -> Bool
+    {
+        let hasImage = (self.representations + other.representations).contains { $0.type == .image }
+        if hasImage
+        {
+            // 画像を含むときは、元のコードと同じ比べ方をする
+            let values = self.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
+            let otherValues = other.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
+            return values == otherValues
+        }
+        
+        // 見出しの文字が同じでも、リンク先が違えば別の内容
+        if let url = self.comparableURL, let otherURL = other.comparableURL, url != otherURL { return false }
+        
+        return !self.comparableStrings.isDisjoint(with: other.comparableStrings)
+    }
+    
+    private var comparableURL: String? {
+        return self.representations.first(where: { $0.type == .url })?.urlValue?.absoluteString
+    }
+    
+    private var comparableStrings: Set<String> {
+        var strings = [self.comparableURL, self.representations.first(where: { $0.type == .text })?.stringValue].compactMap { $0 }
+        if strings.isEmpty, let attributed = self.representations.first(where: { $0.type == .attributedText })?.stringValue
+        {
+            strings.append(attributed)
+        }
+        
+        // 改行の種類、前後の空白、目に見えない文字の違いは無視する
+        let invisible = CharacterSet(charactersIn: "\u{FFFC}\u{FFFD}\u{200B}\u{2060}\u{FEFF}")
+        return Set(strings.map { string in
+            let normalized = string.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            return String(String.UnicodeScalarView(normalized.unicodeScalars.filter { !invisible.contains($0) })).trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty })
     }
 }
