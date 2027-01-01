@@ -26,6 +26,8 @@ final class WeekCalendarBuilder {
         var background: String = "標準"
         /// 時刻つきの予定に敷く半透明の板の濃さ(%)。0 = 敷かない
         var plate: Int = 0
+        /// 写真の背景のとき、文字を白にするか(false は黒)
+        var photoWhite: Bool = true
     }
 
     static let SIZES: [String: Sizes] = [
@@ -94,6 +96,12 @@ final class WeekCalendarBuilder {
         var ground: WColor? = nil
         var line: WColor? = nil
         var plate: WColor? = nil
+        /// 写真の背景か
+        var photo: Bool = false
+        /// 文字の色の札(月が替わる日)の上に書く文字の色
+        var onInk: WColor? = nil
+        /// 今日の曜日の色(写真の背景のとき)
+        var todayName: WColor? = nil
     }
 
     // MARK: 持ち物
@@ -155,6 +163,32 @@ final class WeekCalendarBuilder {
             if options.plate > 0 {
                 let a = Double(options.plate) / 100
                 look.plate = WColor(light: theme.deep ? black(a) : white(a), dark: black(a))
+            }
+            return look
+        }
+        if options.background == WidgetPrefs.photo {
+            // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)
+            let isWhite = options.photoWhite
+            let inkHex = isWhite ? "#ffffff" : "#1c1c1e"
+            var look = Look(
+                ink: WColor(inkHex),
+                // 今日はアプリと同じ青(白い文字のときは、暗い写真の上でも見える明るい青)
+                accent: WColor(isWhite ? "#4c8dff" : "#1f6fd6"),
+                onAccent: WColor("#ffffff"),
+                sunday: WColor(isWhite ? "#ffb3b8" : "#a3122a"),
+                saturday: WColor(isWhite ? "#bcd0ff" : "#1b3a94"),
+                soft: WColor(inkHex, alpha: 0.85))
+            look.styled = true
+            look.photo = true
+            look.deepLight = isWhite
+            look.deepDark = isWhite
+            look.onInk = WColor(isWhite ? "#1c1c1e" : "#ffffff")
+            look.todayName = WColor(isWhite ? "#a9c8ff" : "#1f6fd6")
+            look.chip = WColor(isWhite ? black(0.38) : white(0.78))
+            look.ground = WColor("#000000")
+            if options.plate > 0 {
+                let a = Double(options.plate) / 100
+                look.plate = WColor(isWhite ? black(a) : white(a))
             }
             return look
         }
@@ -444,7 +478,7 @@ final class WeekCalendarBuilder {
         let isToday = d == env.today
         let p = D.parts(d)
         let first = p.d == 1
-        let size = first ? min(sizes.date, 11) : sizes.date
+        let size = first ? min(sizes.date, 11) : (look.photo ? min(sizes.date + 1, 14) : sizes.date)
         let text = first ? String(p.m) + "/1" : String(p.d)
         let w: Double = first ? min(colW - 2, widthOf(text, size).rounded(.up) + 9) : 18
         let circle = centered(centered(parent, colW, 18), w, 18)
@@ -460,7 +494,7 @@ final class WeekCalendarBuilder {
         if isToday {
             color = look.onAccent
         } else if first {
-            color = look.styled ? look.onAccent : (look.ground ?? WColor("#ffffff", "#242426"))
+            color = look.styled ? (look.onInk ?? look.onAccent) : (look.ground ?? WColor("#ffffff", "#242426"))
         } else if wd == 0 {
             color = look.sunday
         } else if wd == 6 {
@@ -468,7 +502,7 @@ final class WeekCalendarBuilder {
         } else {
             color = INK
         }
-        addLabel(circle, text, (isToday || first) ? WFont.boldSystemFont(size) : WFont.systemFont(size), color)
+        addLabel(circle, text, (isToday || first || look.photo) ? WFont.boldSystemFont(size) : WFont.systemFont(size), color)
     }
 
     // MARK: 組み立て
@@ -487,8 +521,14 @@ final class WeekCalendarBuilder {
             col.layoutVertically()
             col.size = WSize(colW, colH)
             col.addSpacer(3 + 1)
-            let week = sizes.week
-            addLabel(centered(col, colW, nameH), WK.DAY_NAMES[D.weekday(d)], isToday ? WFont.boldSystemFont(week) : WFont.systemFont(week), isToday ? INK : GRAY)
+            // 写真の上では、曜日も太字で少し大きく。今日の曜日は青
+            let week = sizes.week + (look.photo ? 1 : 0)
+            let nameFont: WFont = (isToday || look.photo) ? WFont.boldSystemFont(week) : WFont.systemFont(week)
+            var nameColor: WColor = isToday ? INK : GRAY
+            if look.photo {
+                nameColor = isToday ? (look.todayName ?? INK) : INK
+            }
+            addLabel(centered(col, colW, nameH), WK.DAY_NAMES[D.weekday(d)], nameFont, nameColor)
             col.addSpacer(2)
             addDateCircle(col, d, colW)
             col.addSpacer(3)

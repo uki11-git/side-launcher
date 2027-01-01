@@ -13,8 +13,10 @@ final class TwoWeeksTodayXLBuilder {
         var hours: String = "auto"
         /// 文字の大きさ("小"・"標準"・"大"・"特大")
         var size: String = "標準"
-        /// 背景。"標準" か、色の名前
+        /// 背景。"標準" か、色の名前か、"写真"
         var background: String = "標準"
+        /// 写真の背景のとき、文字を白にするか(false は黒)
+        var photoWhite: Bool = true
     }
 
     /// 文字の大きさ。[時間割の予定名, 2 週間のカレンダーの予定名]
@@ -32,7 +34,7 @@ final class TwoWeeksTodayXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background)
+        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite)
         PAST = env.settings.dimPast ? 0.5 : 1
     }
 
@@ -173,8 +175,8 @@ final class TwoWeeksTodayXLBuilder {
                 XL.drawText(back, number, x, y + 4, colW, 16, true, numSize, color(look.onAccent), 1)
             } else if first {
                 // 札の色は、ライトでもダークでも読める濃いグレー
-                XL.drawBox(back, x + (colW - 26) / 2, y + 4, 26, 16, 8, color("#3a3a3c", a))
-                XL.drawText(back, number, x, y + 4, colW, 16, true, numSize, color("#ffffff", a), 1)
+                XL.drawBox(back, x + (colW - 26) / 2, y + 4, 26, 16, 8, color(look.photo ? look.accent : "#3a3a3c", a))
+                XL.drawText(back, number, x, y + 4, colW, 16, true, numSize, color(look.photo ? look.onAccent : "#ffffff", a), 1)
             } else if wd == 0 || wd == 6 {
                 XL.drawText(back, number, x, y + 3, colW, 17, false, numSize, color(wd == 0 ? look.sunday : look.saturday, a), 1)
             } else {
@@ -346,7 +348,8 @@ final class TwoWeeksTodayXLBuilder {
             let h = (s.b - s.a) * perHour - 1.2
             // 終わった予定は薄く
             let a: Double = s.e.endDate <= now ? 0.5 : 1
-            XL.drawBox(back, x, y, bw - 1.6, h, 4, color(s.e.hex, 0.3 * a))
+            let fill: UIColor = look.photo ? (look.photoWhite ? color("#000000", 0.4 * a) : color("#ffffff", 0.72 * a)) : color(s.e.hex, 0.3 * a)
+            XL.drawBox(back, x, y, bw - 1.6, h, 4, fill)
             XL.drawBox(back, x, y, 3, h, 1.5, color(s.e.hex, a))
             // 文字を書ける幅
             let inner = bw - 1.6 - 8

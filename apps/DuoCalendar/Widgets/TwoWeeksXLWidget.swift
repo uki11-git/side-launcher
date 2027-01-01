@@ -15,8 +15,10 @@ final class TwoWeeksXLBuilder {
         /// 文字の大きさ("小"・"標準"・"大"・"特大"・"数字で指定")
         var size: String = "標準"
         var points: Double = 8
-        /// 背景。"標準" か、色の名前
+        /// 背景。"標準" か、色の名前か、"写真"
         var background: String = "標準"
+        /// 写真の背景のとき、文字を白にするか(false は黒)
+        var photoWhite: Bool = true
     }
 
     static let SIZES: [String: Double] = ["小": 7, "標準": 8, "大": 9, "特大": 10]
@@ -101,8 +103,12 @@ final class TwoWeeksXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background)
-        if let theme = WeekCalendarBuilder.THEMES[options.background] {
+        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite)
+        if options.background == WidgetPrefs.photo {
+            let veil: UIColor = options.photoWhite ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 1, alpha: 0.6)
+            cardColor = WColor(veil)
+            plainToday = false
+        } else if let theme = WeekCalendarBuilder.THEMES[options.background] {
             let a: Double = theme.deep ? 0.13 : 0.62
             let b: Double = theme.deep ? 0.1 : 0.12
             cardColor = WColor(light: UIColor(white: 1, alpha: CGFloat(a)), dark: UIColor(white: 1, alpha: CGFloat(b)))
@@ -305,8 +311,8 @@ final class TwoWeeksXLBuilder {
                 XL.drawText(back, number, cx, dy + 1, colW, DATE_H, true, numSize, color(look.onAccent), 1)
             } else if first {
                 // 札の色は、ライトでもダークでも読める濃いグレー
-                XL.drawBox(back, cx + (colW - pill) / 2, dy + 1.5, pill, 16, 8, color("#3a3a3c"))
-                XL.drawText(back, number, cx, dy + 1, colW, DATE_H, true, numSize, color("#ffffff"), 1)
+                XL.drawBox(back, cx + (colW - pill) / 2, dy + 1.5, pill, 16, 8, color(look.photo ? look.accent : "#3a3a3c"))
+                XL.drawText(back, number, cx, dy + 1, colW, DATE_H, true, numSize, color(look.photo ? look.onAccent : "#ffffff"), 1)
             } else if wd == 0 || wd == 6 {
                 XL.drawText(back, number, cx, dy, colW, DATE_H, false, numSize, color(wd == 0 ? look.sunday : look.saturday), 1)
             } else {

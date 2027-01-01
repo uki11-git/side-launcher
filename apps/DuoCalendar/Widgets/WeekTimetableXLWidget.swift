@@ -13,8 +13,10 @@ final class WeekTimetableXLBuilder {
         var hours: String = "auto"
         /// 予定名の大きさ("小"・"標準"・"大"・"特大")
         var size: String = "標準"
-        /// 背景。"標準" か、色の名前
+        /// 背景。"標準" か、色の名前か、"写真"
         var background: String = "標準"
+        /// 写真の背景のとき、文字を白にするか(false は黒)
+        var photoWhite: Bool = true
     }
 
     static let SIZES: [String: Double] = ["小": 7.5, "標準": 8.5, "大": 9.5, "特大": 10.5]
@@ -28,9 +30,26 @@ final class WeekTimetableXLBuilder {
         var onAccent: String
         var sunday: String
         var saturday: String
+        /// 写真の背景か。photoWhite = そのとき文字が白か
+        var photo: Bool = false
+        var photoWhite: Bool = true
     }
 
-    static func makeLook(_ background: String) -> Look {
+    static func makeLook(_ background: String, photoWhite: Bool = true) -> Look {
+        if background == WidgetPrefs.photo {
+            // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)。今日の目印は文字の色
+            let inkHex = photoWhite ? "#ffffff" : "#1c1c1e"
+            return Look(
+                groundTop: WColor("#000000"),
+                groundBottom: WColor("#000000"),
+                ink: WColor(inkHex),
+                accent: inkHex,
+                onAccent: photoWhite ? "#1c1c1e" : "#ffffff",
+                sunday: photoWhite ? "#ffb3b8" : "#a3122a",
+                saturday: photoWhite ? "#bcd0ff" : "#1b3a94",
+                photo: true,
+                photoWhite: photoWhite)
+        }
         if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
             let deep = theme.deep
             return Look(
@@ -71,7 +90,7 @@ final class WeekTimetableXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background)
+        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite)
         PAST = env.settings.dimPast ? 0.5 : 1
     }
 
@@ -107,6 +126,14 @@ final class WeekTimetableXLBuilder {
 
     private func color(_ hex: String, _ alpha: Double = 1) -> UIColor {
         UIColor(hex: hex, alpha: CGFloat(max(0, min(1, alpha))))
+    }
+
+    /// 時刻つきの予定の地の色。写真の上では、写真にまぎれないよう黒(白)の幕にする
+    private func softFill(_ hex: String, _ a: Double) -> UIColor {
+        if look.photo {
+            return look.photoWhite ? color("#000000", 0.4 * a) : color("#ffffff", 0.72 * a)
+        }
+        return color(hex, 0.3 * a)
     }
 
     func build() -> WNode {
@@ -269,8 +296,8 @@ final class WeekTimetableXLBuilder {
                 XL.drawText(back, number, x, 19, colW, 20, true, first ? 11.5 : 13, color(look.onAccent), 1)
             } else if first {
                 // 札の色は、ライトでもダークでも読める濃いグレー
-                XL.drawBox(back, x + (colW - pill) / 2, 19, pill, 20, 10, color("#3a3a3c", a))
-                XL.drawText(back, number, x, 19, colW, 20, true, 11.5, color("#ffffff", a), 1)
+                XL.drawBox(back, x + (colW - pill) / 2, 19, pill, 20, 10, color(look.photo ? look.accent : "#3a3a3c", a))
+                XL.drawText(back, number, x, 19, colW, 20, true, 11.5, color(look.photo ? look.onAccent : "#ffffff", a), 1)
             } else if wd == 0 || wd == 6 {
                 XL.drawText(back, number, x, 19, colW, 20, true, 13, color(wd == 0 ? look.sunday : look.saturday, a), 1)
             } else {
@@ -369,7 +396,7 @@ final class WeekTimetableXLBuilder {
                 // 今日の終わった予定は薄く
                 let done = i == todayAt && s.e.endDate <= now
                 let a = dim(i) * (done ? PAST : 1)
-                XL.drawBox(back, x, y, bw - 1.6, h, 3.5, color(s.e.hex, 0.3 * a))
+                XL.drawBox(back, x, y, bw - 1.6, h, 3.5, softFill(s.e.hex, a))
                 XL.drawBox(back, x, y, 2.5, h, 1.2, color(s.e.hex, a))
                 let lineH = size * 1.17
                 let maxLines = max(1, Int(((h - 1) / lineH).rounded(.down)))

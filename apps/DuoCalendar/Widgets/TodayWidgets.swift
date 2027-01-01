@@ -334,7 +334,7 @@ final class TodayBuilder {
                     let mark = centered(num, NUM_H + 1, NUM_H - 1)
                     mark.backgroundColor = WK.MAIN
                     mark.cornerRadius = (NUM_H - 1) / 2
-                    WK.addText(mark, String(d), WFont.boldSystemFont(9.5), WColor.white)
+                    WK.addText(mark, String(d), WFont.boldSystemFont(9.5), WK.ON_MAIN)
                 } else {
                     let color: WColor = holidays.contains(d) ? WK.SUN : (colorAt(i) ?? WK.INK)
                     WK.addText(num, String(d), WFont.semiboldSystemFont(9.5), color)

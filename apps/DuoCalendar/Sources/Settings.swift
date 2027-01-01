@@ -110,6 +110,79 @@ struct Looks: Codable, Equatable {
     }
 }
 
+// MARK: - ウィジェットの設定
+
+/// ホーム画面のウィジェットの設定。すべてのウィジェットに共通で、アプリの設定画面で変える
+struct WidgetPrefs: Codable, Equatable {
+    static let themes: [String] = ["ピンク", "ティファニーブルー系", "ラベンダー", "ネイビー", "アプリコット", "セージグリーン"]
+    static let standard = "標準"
+    static let photo = "写真"
+    static let sizes: [String] = ["小", "標準", "大", "特大"]
+    static let times: [String] = ["off", "B", "C", "D"]
+    static let hourRanges: [String] = ["auto", "7-22", "8-20", "9-19", "0-24"]
+    static let plates: [Int] = [0, 30, 40, 50, 60, 70, 80, 90]
+
+    /// 背景。"標準"(白・黒)か、色の名前か、"写真"
+    var background: String = "標準"
+    /// 文字の大きさ("小"・"標準"・"大"・"特大")
+    var size: String = "標準"
+    /// 開始時刻の見せ方。"off" = 出さない、"B" = 予定名の前に時刻、"C" = 時刻が上、"D" =「時」だけ
+    var time: String = "off"
+    /// 時間割に出す時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
+    var hours: String = "auto"
+    /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の濃さ(%)。0 = 敷かない
+    var plate: Int = 0
+    /// 写真の上の文字の色。"white" か "black"
+    var photoInk: String = "white"
+    /// 写真を暗く(黒い文字のときは明るく)する強さ(%)
+    var photoShade: Int = 40
+    /// アプリと同じカレンダーを出すか。false のときは hidden を使う
+    var sameCalendars: Bool = true
+    /// ウィジェットに出さないカレンダー(sameCalendars が false のとき)
+    var hidden: [String] = []
+    /// 月カレンダー: 表示する期間。"weeks" = 今週から 4 週間、"month" = 今月
+    var monthRange: String = "weeks"
+    /// 月カレンダー: 文字の大きさのそろえ方。"week"・"month"・"fixed"・"day"
+    var monthAlign: String = "week"
+    /// 週の時間割: 表示する 7 日間。"week" = 今週、"today" = 今日から 7 日間
+    var weekRange: String = "week"
+    /// 2 週間と今日: 下に出す日。0 = 今日 … 6 = 6 日後
+    var ahead: Int = 0
+    /// 2 週間カレンダー: 並べ方。"list" = 3 日間を縦に並べる、"focus" = 今日を大きく
+    var twoWeekLayout: String = "list"
+    /// 2 週間カレンダー: 2 週間のカレンダーの位置。"top" か "bottom"
+    var twoWeekPlace: String = "top"
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let bg = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "標準"
+        background = (bg == WidgetPrefs.photo || WidgetPrefs.themes.contains(bg)) ? bg : "標準"
+        let sz = (try? c.decodeIfPresent(String.self, forKey: .size)) ?? "標準"
+        size = WidgetPrefs.sizes.contains(sz) ? sz : "標準"
+        let tm = (try? c.decodeIfPresent(String.self, forKey: .time)) ?? "off"
+        time = WidgetPrefs.times.contains(tm) ? tm : "off"
+        let hr = (try? c.decodeIfPresent(String.self, forKey: .hours)) ?? "auto"
+        hours = WidgetPrefs.hourRanges.contains(hr) ? hr : "auto"
+        let pl = (try? c.decodeIfPresent(Int.self, forKey: .plate)) ?? 0
+        plate = WidgetPrefs.plates.contains(pl) ? pl : 0
+        photoInk = ((try? c.decodeIfPresent(String.self, forKey: .photoInk)) ?? "white") == "black" ? "black" : "white"
+        let shade = (try? c.decodeIfPresent(Int.self, forKey: .photoShade)) ?? 40
+        photoShade = max(0, min(80, shade))
+        sameCalendars = (try? c.decodeIfPresent(Bool.self, forKey: .sameCalendars)) ?? true
+        hidden = (try? c.decodeIfPresent([String].self, forKey: .hidden)) ?? []
+        monthRange = ((try? c.decodeIfPresent(String.self, forKey: .monthRange)) ?? "weeks") == "month" ? "month" : "weeks"
+        let align = (try? c.decodeIfPresent(String.self, forKey: .monthAlign)) ?? "week"
+        monthAlign = ["week", "month", "fixed", "day"].contains(align) ? align : "week"
+        weekRange = ((try? c.decodeIfPresent(String.self, forKey: .weekRange)) ?? "week") == "today" ? "today" : "week"
+        let ah = (try? c.decodeIfPresent(Int.self, forKey: .ahead)) ?? 0
+        ahead = max(0, min(6, ah))
+        twoWeekLayout = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekLayout)) ?? "list") == "focus" ? "focus" : "list"
+        twoWeekPlace = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekPlace)) ?? "top") == "bottom" ? "bottom" : "top"
+    }
+}
+
 // MARK: - 設定
 
 /// 設定ひとそろい。アプリの中のファイル(calendar-app-settings.json)にしまう。
@@ -152,6 +225,8 @@ struct AppSettings: Codable, Equatable {
     var colors: [String: String] = [:]
     /// 前回、予定を追加したカレンダー
     var lastCal: String = ""
+    /// ホーム画面のウィジェットの設定
+    var widgets: WidgetPrefs = WidgetPrefs()
 
     init() {}
 
@@ -186,6 +261,7 @@ struct AppSettings: Codable, Equatable {
         let rawColors = (try? c.decodeIfPresent([String: String].self, forKey: .colors)) ?? [:]
         colors = rawColors.filter { AppSettings.isHex($0.value) }
         lastCal = (try? c.decodeIfPresent(String.self, forKey: .lastCal)) ?? ""
+        widgets = (try? c.decodeIfPresent(WidgetPrefs.self, forKey: .widgets)) ?? WidgetPrefs()
     }
 
     static func size(_ v: Int, _ fallback: Int) -> Int {
@@ -236,6 +312,12 @@ struct AppSettings: Codable, Equatable {
     static var sharedURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
             .appendingPathComponent("calendar-app-settings.json")
+    }
+
+    /// ウィジェットの背景の写真の置き場所。shape = "small"(小)・"wide"(中)・"tall"(特大)
+    static func widgetPhotoURL(_ shape: String) -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
+            .appendingPathComponent("widget-photo-" + shape + ".jpg")
     }
 
     /// 共有の置き場所に、今の設定の写しを置く

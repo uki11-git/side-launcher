@@ -171,14 +171,24 @@ struct WEnv {
     let dark: Bool
     /// 画面の倍率
     let scale: Double
+    /// ウィジェットの設定(アプリの設定画面で決めたもの)
+    let prefs: WidgetPrefs
+    /// 背景。"標準"・色の名前・"写真"(写真が無いときは "標準" に直してある)
+    let background: String
+    /// 写真の上の文字が白か
+    let photoWhite: Bool
 
-    init(entry: DuoEntry, dark: Bool, scale: Double) {
+    init(entry: DuoEntry, dark: Bool, scale: Double, background: String) {
         now = entry.date
         today = D.day(entry.date)
         tomorrow = D.addDays(D.day(entry.date), 1)
         events = entry.events
         settings = entry.settings
-        hidden = Set(entry.settings.hidden)
+        prefs = entry.settings.widgets
+        self.background = background
+        photoWhite = entry.settings.widgets.photoInk != "black"
+        // ウィジェットに出さないカレンダー。アプリと同じにするか、ウィジェットだけの決め方にするか
+        hidden = Set(entry.settings.widgets.sameCalendars ? entry.settings.hidden : entry.settings.widgets.hidden)
         width = Double(entry.size.width)
         height = Double(entry.size.height)
         self.dark = dark
@@ -218,18 +228,74 @@ struct WEnv {
 // MARK: - どのウィジェットでも使う色と道具
 
 enum WK {
-    static let BG = WColor("#ffffff", "#1c1c1e")
-    static let INK = WColor("#1c1c1e", "#ffffff")
-    static let SUB = WColor("#6e6e73", "#a0a0a6")
-    /// アプリの基調色と同じ青
-    static let MAIN = WColor("#1f6fd6", "#4c8dff")
-    static let SUN = WColor("#d2333a", "#ff7177")
-    static let SAT = WColor("#2f5bd0", "#8ea8ff")
-    static let LINE = WColor("#ececf0", "#36363a")
-    /// 今の時刻の線: 基調色の青に、細いふち。ふちは地の色で、予定の色の上でも線を見分けられるようにする
-    static let NOW = MAIN
-    static let NOW_EDGE = BG
+    // 色。背景の設定(標準・色・写真)に合わせて、組み立ての前に usePalette で入れ替える
+    static var BG = WColor("#ffffff", "#1c1c1e")
+    /// 背景を上から下へ色を変えて塗るときの、下の色
+    static var BG_BOTTOM = WColor("#ffffff", "#1c1c1e")
+    static var INK = WColor("#1c1c1e", "#ffffff")
+    static var SUB = WColor("#6e6e73", "#a0a0a6")
+    /// 今日の目印などに使う色(標準では、アプリの基調色と同じ青)
+    static var MAIN = WColor("#1f6fd6", "#4c8dff")
+    /// MAIN の上に書く文字の色
+    static var ON_MAIN = WColor("#ffffff")
+    static var SUN = WColor("#d2333a", "#ff7177")
+    static var SAT = WColor("#2f5bd0", "#8ea8ff")
+    static var LINE = WColor("#ececf0", "#36363a")
+    /// 今の時刻の線: 目印の色に、細いふち。ふちは地の色で、予定の色の上でも線を見分けられるようにする
+    static var NOW: WColor { MAIN }
+    static var NOW_EDGE = WColor("#ffffff", "#1c1c1e")
     static let NOW_EDGE_W: Double = 0.5
+
+    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か
+    static func usePalette(_ background: String, photoWhite: Bool) {
+        if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
+            BG = WColor(theme.light[0], theme.dark[0])
+            BG_BOTTOM = WColor(theme.light[1], theme.dark[1])
+            INK = WColor(theme.light[2], theme.dark[2])
+            SUB = WColor(theme.light[2], theme.dark[2], alpha: 0.68)
+            MAIN = WColor(theme.light[3], theme.dark[3])
+            ON_MAIN = WColor(theme.deep ? theme.light[1] : "#ffffff", theme.dark[1])
+            SUN = WColor(theme.light[4], theme.dark[4])
+            SAT = WColor(theme.light[5], theme.dark[5])
+            LINE = WColor(theme.light[2], theme.dark[2], alpha: 0.14)
+            NOW_EDGE = BG
+        } else if background == WidgetPrefs.photo {
+            let ink = photoWhite ? "#ffffff" : "#1c1c1e"
+            BG = WColor("#000000")
+            BG_BOTTOM = WColor("#000000")
+            INK = WColor(ink)
+            SUB = WColor(ink, alpha: 0.82)
+            MAIN = WColor(photoWhite ? "#4c8dff" : "#1f6fd6")
+            ON_MAIN = WColor("#ffffff")
+            SUN = WColor(photoWhite ? "#ffb3b8" : "#a3122a")
+            SAT = WColor(photoWhite ? "#bcd0ff" : "#1b3a94")
+            LINE = WColor(ink, alpha: 0.28)
+            NOW_EDGE = WColor(photoWhite ? "#1c1c1e" : "#ffffff")
+        } else {
+            BG = WColor("#ffffff", "#1c1c1e")
+            BG_BOTTOM = WColor("#ffffff", "#1c1c1e")
+            INK = WColor("#1c1c1e", "#ffffff")
+            SUB = WColor("#6e6e73", "#a0a0a6")
+            MAIN = WColor("#1f6fd6", "#4c8dff")
+            ON_MAIN = WColor("#ffffff")
+            SUN = WColor("#d2333a", "#ff7177")
+            SAT = WColor("#2f5bd0", "#8ea8ff")
+            LINE = WColor("#ececf0", "#36363a")
+            NOW_EDGE = WColor("#ffffff", "#1c1c1e")
+        }
+    }
+
+    /// 背景の写真を読む。ウィジェットの形(小・中・特大)に合わせて切り抜いたものを、アプリが共有の置き場所に置いている
+    static func loadPhoto(width: Double, height: Double) -> UIImage? {
+        var shape = "small"
+        if height > width * 1.25 {
+            shape = "tall"
+        } else if width > height * 1.5 {
+            shape = "wide"
+        }
+        guard let url = AppSettings.widgetPhotoURL(shape) else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
 
     static let DAY_NAMES: [String] = ["日", "月", "火", "水", "木", "金", "土"]
 

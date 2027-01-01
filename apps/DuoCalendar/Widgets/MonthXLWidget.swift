@@ -16,8 +16,10 @@ final class MonthXLBuilder {
         var align: String = "week"
         /// 開始時刻の見せ方。"off"・"B"・"C"・"D"
         var time: String = "off"
-        /// 背景。"標準" か、色の名前
+        /// 背景。"標準" か、色の名前か、"写真"
         var background: String = "標準"
+        /// 写真の背景のとき、文字を白にするか(false は黒)
+        var photoWhite: Bool = true
     }
 
     /// 予定の入れ方。size = 文字、chip = 1 件の高さ、time = 時刻の文字、gap = 予定の間、tight = 詰めた形か
@@ -44,6 +46,10 @@ final class MonthXLBuilder {
     let INK: WColor
     let TODAY_COLOR: UIColor
     let GRAY: WColor
+    /// 写真の背景か
+    let usePhoto: Bool
+    /// 今日の丸や札の上に書く文字の色(写真の背景のとき)
+    let ON_TODAY: UIColor
     /// 過ぎた予定の濃さ
     let PAST: Double
 
@@ -76,6 +82,18 @@ final class MonthXLBuilder {
             INK = WColor(theme.light[2], theme.dark[2])
             TODAY_COLOR = UIColor(hex: XL.ACCENTS[options.background] ?? "#1f6fd6")
             GRAY = WColor(theme.light[2], theme.dark[2], alpha: 0.62)
+            usePhoto = false
+            ON_TODAY = UIColor.white
+        } else if options.background == WidgetPrefs.photo {
+            // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)
+            let inkHex = options.photoWhite ? "#ffffff" : "#1c1c1e"
+            GROUND = WColor("#000000")
+            GROUND_PAIR = []
+            INK = WColor(inkHex)
+            TODAY_COLOR = UIColor(hex: inkHex)
+            GRAY = WColor(inkHex, alpha: 0.8)
+            usePhoto = true
+            ON_TODAY = UIColor(hex: options.photoWhite ? "#1c1c1e" : "#ffffff")
         } else {
             GROUND = WColor("#ffffff", "#242426")
             GROUND_PAIR = []
@@ -83,6 +101,8 @@ final class MonthXLBuilder {
             // 今日の目印(アプリと同じ青)
             TODAY_COLOR = UIColor(hex: "#1f6fd6")
             GRAY = WColor("#6e6e73", "#98989d")
+            usePhoto = false
+            ON_TODAY = UIColor.white
         }
         PAST = env.settings.dimPast ? 0.5 : 1
 
@@ -320,11 +340,11 @@ final class MonthXLBuilder {
         let pill: Double = first ? min(width - 2, XL.widthOf(text, size).rounded(.up) + 9) : h
         if isToday {
             XL.drawBox(back, x + (width - pill) / 2, y, pill, h, h / 2, TODAY_COLOR)
-            XL.drawLine(back, text, x, y, width, h, true, size, UIColor.white, center: true)
+            XL.drawLine(back, text, x, y, width, h, true, size, usePhoto ? ON_TODAY : UIColor.white, center: true)
         } else if first {
-            // 札の色は、ライトでもダークでも読める濃いグレー
-            XL.drawBox(back, x + (width - pill) / 2, y, pill, h, h / 2, UIColor(hex: "#3a3a3c"))
-            XL.drawLine(back, text, x, y, width, h, true, size, UIColor.white, center: true)
+            // 札の色は、ライトでもダークでも読める濃いグレー(写真の背景では文字の色)
+            XL.drawBox(back, x + (width - pill) / 2, y, pill, h, h / 2, usePhoto ? TODAY_COLOR : UIColor(hex: "#3a3a3c"))
+            XL.drawLine(back, text, x, y, width, h, true, size, usePhoto ? ON_TODAY : UIColor.white, center: true)
         } else if inMonth && (wd == 0 || wd == 6) {
             XL.drawLine(back, text, x, y, width, h, false, size, UIColor(hex: wd == 0 ? "#e5484d" : "#4f78e6"), center: true)
         } else {

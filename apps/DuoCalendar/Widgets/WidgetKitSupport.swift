@@ -110,6 +110,9 @@ final class WNode: Identifiable {
     var backgroundGradient: [WColor] = []
     /// 箱の後ろに敷く絵(箱の大きさいっぱいに伸ばす)
     var backgroundImage: UIImage? = nil
+    /// 背景の写真(いちばん外側だけで使う)と、その上に重ねる色(写真を暗く、または明るくする)
+    var backgroundPhoto: UIImage? = nil
+    var backgroundShade: UIColor? = nil
     var cornerRadius: Double = 0
     /// 押したときに開く先
     var url: URL? = nil

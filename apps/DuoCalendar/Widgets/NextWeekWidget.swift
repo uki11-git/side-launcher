@@ -155,7 +155,7 @@ final class NextWeekBuilder {
                 let num = WK.addBox(col, COL_W, 16)
                 num.layoutHorizontally()
                 num.centerAlignContent()
-                WK.addCenterText(num, 17, 16, dayText, WFont.boldSystemFont(10.5), WColor.white, WK.MAIN, 8)
+                WK.addCenterText(num, 17, 16, dayText, WFont.boldSystemFont(10.5), WK.ON_MAIN, WK.MAIN, 8)
             } else {
                 WK.addCenterText(col, COL_W, 16, dayText, WFont.semiboldSystemFont(11.5), color ?? WK.INK)
             }

@@ -2,10 +2,10 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-// 設定。4 つのタブ(表示・文字・背景・カレンダー)に分ける。変えた内容は、うしろの画面にその場で反映する。
+// 設定。5 つのタブ(表示・文字・背景・カレンダー・ウィジェット)に分ける。変えた内容は、うしろの画面にその場で反映する。
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case view, font, bg, cal
+    case view, font, bg, cal, widget
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .font: return "文字"
         case .bg: return "背景"
         case .cal: return "カレンダー"
+        case .widget: return "ウィジェット"
         }
     }
 }
@@ -37,6 +38,8 @@ struct SettingsView: View {
                     BgSettings()
                 case .cal:
                     CalSettings()
+                case .widget:
+                    WidgetSettings()
                 }
             }
             .navigationTitle("設定")

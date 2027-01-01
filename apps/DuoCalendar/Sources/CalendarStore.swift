@@ -79,6 +79,8 @@ final class CalendarStore {
     @ObservationIgnored private var timer: Timer? = nil
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
+    /// ウィジェットの見た目に関わる設定を変えたか(設定をしまうときに、ウィジェットを描き直してもらう)
+    @ObservationIgnored private var widgetsDirty = false
     /// 祝日の日(D.key の形)
     @ObservationIgnored private(set) var holidays: Set<Int> = []
     /// 週の時間割の上に出す色の帯の段
@@ -203,6 +205,11 @@ final class CalendarStore {
         saveWork?.cancel()
         saveWork = nil
         settings.save()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// ウィジェットの背景の写真を変えたとき
+    func widgetPhotoChanged() {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -742,6 +749,9 @@ final class CalendarStore {
         if s == settings { return }
         let old = settings
         settings = s
+        if old.widgets != s.widgets || old.hidden != s.hidden || old.colors != s.colors || old.inks != s.inks || old.dimPast != s.dimPast {
+            widgetsDirty = true
+        }
         scheduleSave()
 
         if old.colors != s.colors {
@@ -778,7 +788,12 @@ final class CalendarStore {
     private func scheduleSave() {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            self?.settings.save()
+            guard let self = self else { return }
+            self.settings.save()
+            if self.widgetsDirty {
+                self.widgetsDirty = false
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
         saveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
