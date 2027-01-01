@@ -52,7 +52,7 @@ enum DuoRender {
         max(kind.minPoints, min(kind.maxPoints, prefs.points))
     }
 
-    /// 文字の大きさを全体の拡大・縮小で変えるウィジェット(小と中の 5 種類)の倍率。name = 大きさの名前
+    /// 文字の大きさを全体の拡大・縮小で変えるウィジェット(小と中の 4 種類)の倍率。name = 大きさの名前
     static func zoomOf(_ prefs: WidgetPrefs, _ kind: DuoWidgetKind, _ name: String) -> Double {
         if name == "小" { return 0.88 }
         if name == "大" { return 1.12 }
@@ -98,7 +98,7 @@ enum DuoRender {
             let strength = CGFloat(max(0, min(80, prefs.photoShade))) / 100
             root.backgroundShade = photoWhite ? UIColor(white: 0, alpha: strength) : UIColor(white: 1, alpha: strength)
         } else if kind.zooms {
-            // 小と中の 5 種類は、色の背景を上から下へ少し変えて塗る
+            // 小と中の 4 種類は、色の背景を上から下へ少し変えて塗る
             root.backgroundGradient = [WK.BG, WK.BG_BOTTOM]
         }
         return root
@@ -113,7 +113,7 @@ enum DuoRender {
         return DuoFaceColors(top: top, bottom: bottom)
     }
 
-    /// 小と中の 5 種類。文字の大きさは、全体の拡大・縮小で変える:
+    /// 小と中の 4 種類。文字の大きさは、全体の拡大・縮小で変える:
     /// 幅と高さを倍率で割った場所に組み立てて、出すときに倍率ぶん拡大(縮小)する。
     /// 「自動」は、予定が全部入るいちばん大きい倍率を探す
     private static func zoomed(entry: DuoEntry, kind: DuoWidgetKind, prefs: WidgetPrefs, background: String, dark: Bool, scale: Double) -> WNode {
@@ -126,10 +126,6 @@ enum DuoRender {
             switch kind {
             case .todaySmall, .todayMonth:
                 let b = TodayBuilder(env: env, wide: kind == .todayMonth)
-                made = b.build()
-                overflow = b.overflow
-            case .nextWeek:
-                let b = NextWeekBuilder(env: env)
                 made = b.build()
                 overflow = b.overflow
             case .timetable, .timetableTitles, .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL:
@@ -154,8 +150,6 @@ enum DuoRender {
             return TodayBuilder(env: env, wide: false).build()
         case .todayMonth:
             return TodayBuilder(env: env, wide: true).build()
-        case .nextWeek:
-            return NextWeekBuilder(env: env).build()
         case .timetable:
             return TimetableBuilder(env: env, wrap: false).build()
         case .timetableTitles:

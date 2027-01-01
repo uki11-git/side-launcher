@@ -4,6 +4,8 @@ import UIKit
 // 「週カレンダー」(中)。
 // 今日から 7 日間の予定を、1 日 1 列で出す(今日がいちばん左)。
 // 終日の予定は色の帯、時刻つきの予定は色の点と予定名。入りきらない分は「+3」。
+// 「これから1週間」は、役割が同じなのでこちらに統合した(2027-01-01)。祝日の赤い日付、丸 1 日かかる予定の帯、
+// 押すとアプリを週の表示で開くことは、そこから移したもの。
 
 final class WeekCalendarBuilder {
     // MARK: 選べる項目
@@ -374,9 +376,14 @@ final class WeekCalendarBuilder {
         fillRight(cell, width - widthOf(text, size))
     }
 
+    /// その日まる 1 日かかる予定か(終日の予定と、日をまたぐ予定の途中の日)
+    private func isWhole(_ e: WEvent, _ day: Date) -> Bool {
+        e.isAllDay || (e.startDate <= day && e.endDate >= D.addDays(day, 1))
+    }
+
     /// その日に始まる、終日でない予定だけに時刻を付ける
     private func styleOf(_ e: WEvent, _ day: Date) -> String {
-        (e.isAllDay || e.startDate < day) ? "off" : options.time
+        (isWhole(e, day) || e.startDate < day) ? "off" : options.time
     }
 
     private func heightOf(_ e: WEvent, _ day: Date) -> Double {
@@ -393,7 +400,9 @@ final class WeekCalendarBuilder {
             (e.startDate >= day && e.startDate < next) || (e.startDate < day && e.endDate > day)
         }
         return list.sorted { p, q in
-            if p.isAllDay != q.isAllDay { return p.isAllDay }
+            let a = isWhole(p, day)
+            let b = isWhole(q, day)
+            if a != b { return a }
             return p.startDate < q.startDate
         }
     }
@@ -430,7 +439,7 @@ final class WeekCalendarBuilder {
         chip.centerAlignContent()
         chip.size = WSize(width, height)
 
-        if e.isAllDay {
+        if isWhole(e, day) {
             // 終日: カレンダーの色で塗り、文字は白か黒(アプリで選んだ色)
             chip.backgroundColor = WColor(e.hex)
             chip.cornerRadius = 3
@@ -486,7 +495,7 @@ final class WeekCalendarBuilder {
     }
 
     /// 日付。今日は青い丸、月が替わる日(1 日)は「1/1」のように書いた札
-    private func addDateCircle(_ parent: WNode, _ d: Date, _ colW: Double) {
+    private func addDateCircle(_ parent: WNode, _ d: Date, _ colW: Double, _ holiday: Bool) {
         let isToday = d == env.today
         let p = D.parts(d)
         let first = p.d == 1
@@ -507,7 +516,7 @@ final class WeekCalendarBuilder {
             color = look.onAccent
         } else if first {
             color = look.styled ? (look.onInk ?? look.onAccent) : (look.ground ?? WColor("#ffffff", "#242426"))
-        } else if wd == 0 {
+        } else if wd == 0 || holiday {
             color = look.sunday
         } else if wd == 6 {
             color = look.saturday
@@ -542,10 +551,10 @@ final class WeekCalendarBuilder {
             }
             addLabel(centered(col, colW, nameH), WK.DAY_NAMES[D.weekday(d)], nameFont, nameColor)
             col.addSpacer(2)
-            addDateCircle(col, d, colW)
+            let list = eventsOn(events, d)
+            addDateCircle(col, d, colW, list.contains { WK.isHoliday($0.calendar) })
             col.addSpacer(3)
 
-            let list = eventsOn(events, d)
             let shown = pickEvents(list, d, room, gap)
             var rest = room
             for e in shown {
@@ -570,7 +579,8 @@ final class WeekCalendarBuilder {
         } else {
             w.backgroundColor = look.ground ?? WColor("#ffffff", "#242426")
         }
-        w.url = env.appURL()
+        // 押すと、アプリを週の表示で開く
+        w.url = env.appURL(view: "week")
 
         let weekStart = START
         let events = env.between(weekStart, D.addDays(weekStart, 7))
@@ -616,10 +626,10 @@ final class WeekCalendarBuilder {
             col.layoutVertically()
             col.size = WSize(colW, colH)
             col.addSpacer(3 + 1)
-            addDateCircle(col, d, colW)
+            let list = eventsOn(events, d)
+            addDateCircle(col, d, colW, list.contains { WK.isHoliday($0.calendar) })
             col.addSpacer(2)
 
-            let list = eventsOn(events, d)
             let shown = pickEvents(list, d, room, gap)
             var rest = room
             for e in shown {

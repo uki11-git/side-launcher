@@ -571,7 +571,7 @@ struct WidgetPrefsEditor: View {
     }
 
     private var timeNote: String {
-        var text = "「おまかせ」は、ウィジェットごとの標準の出し方です(今日の予定は時刻あり、これから1週間は「時」だけ、カレンダーは出さない)。"
+        var text = "「おまかせ」は、ウィジェットごとの標準の出し方です(今日の予定は時刻あり、カレンダーは出さない)。"
         if kind == nil {
             text += "時間割の形のウィジェットは、いつも時刻の位置に並べるので変わりません。時間帯は、時刻の軸があるウィジェット(今日の予定・今日と今月の帯、週の時間割、2週間と今日)に効きます。"
         } else if !applies(.time) || !applies(.hours) {

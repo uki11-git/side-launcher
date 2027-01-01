@@ -55,18 +55,6 @@ struct TodayMonthWidget: Widget {
     }
 }
 
-struct NextWeekWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoNextWeek", provider: DuoProvider()) { entry in
-            DuoWidgetView(entry: entry, kind: .nextWeek)
-        }
-        .configurationDisplayName("これから1週間")
-        .description("今日から7日ぶんの予定を、日ごとに並べて出します。")
-        .supportedFamilies([.systemMedium])
-        .contentMarginsDisabled()
-    }
-}
-
 struct TimetableWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DuoTimetable", provider: DuoProvider()) { entry in
@@ -97,7 +85,7 @@ struct WeekCalendarWidget: Widget {
             DuoWidgetView(entry: entry, kind: .weekCalendar)
         }
         .configurationDisplayName("週カレンダー")
-        .description("今日から7日間の予定を、1日1列で出します。")
+        .description("今日から7日間の予定を、1日1列で出します。設定で、今週(日曜から)にもできます。")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
@@ -166,7 +154,6 @@ struct TodayWidgetGroup: WidgetBundle {
 /// 何日かぶんを並べるウィジェット
 struct WeekWidgetGroup: WidgetBundle {
     var body: some Widget {
-        NextWeekWidget()
         WeekCalendarWidget()
     }
 }

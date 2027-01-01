@@ -121,7 +121,6 @@ enum WidgetItem {
 enum DuoWidgetKind: String, CaseIterable, Identifiable {
     case todaySmall
     case todayMonth
-    case nextWeek
     case timetable
     case timetableTitles
     case weekCalendar
@@ -136,7 +135,6 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .todaySmall: return "今日の予定"
         case .todayMonth: return "今日と今月"
-        case .nextWeek: return "これから1週間"
         case .timetable: return "今日の時間割"
         case .timetableTitles: return "今日の時間割・件名表示"
         case .weekCalendar: return "週カレンダー"
@@ -151,7 +149,7 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var sizeLabel: String {
         switch self {
         case .todaySmall: return "小"
-        case .todayMonth, .nextWeek, .timetable, .timetableTitles, .weekCalendar: return "中"
+        case .todayMonth, .timetable, .timetableTitles, .weekCalendar: return "中"
         case .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return "特大"
         }
     }
@@ -161,7 +159,7 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var shapes: [String] {
         switch self {
         case .todaySmall: return ["small"]
-        case .todayMonth, .nextWeek, .timetable, .timetableTitles, .weekCalendar: return ["wide"]
+        case .todayMonth, .timetable, .timetableTitles, .weekCalendar: return ["wide"]
         case .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return ["tall", "small"]
         }
     }
@@ -197,10 +195,10 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 文字の大きさを、全体の拡大・縮小で変えるウィジェットか(小と中の 5 種類)
+    /// 文字の大きさを、全体の拡大・縮小で変えるウィジェットか(小と中の 4 種類)
     var zooms: Bool {
         switch self {
-        case .todaySmall, .todayMonth, .nextWeek, .timetable, .timetableTitles: return true
+        case .todaySmall, .todayMonth, .timetable, .timetableTitles: return true
         case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return false
         }
     }
@@ -209,7 +207,6 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var baseText: Double {
         switch self {
         case .todaySmall, .todayMonth: return 11
-        case .nextWeek: return 8
         case .timetable, .timetableTitles: return 10
         case .weekCalendar, .monthXL, .twoWeeksXL: return 8
         case .weekTimetableXL: return 8.5
@@ -222,14 +219,13 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .todaySmall, .todayMonth, .twoWeeksTodayXL: return 8
         case .timetable, .timetableTitles: return 7
-        case .nextWeek, .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksXL: return 6
+        case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksXL: return 6
         }
     }
 
     var maxPoints: Double {
         switch self {
         case .todaySmall, .todayMonth: return 17
-        case .nextWeek: return 12
         case .timetable, .timetableTitles, .twoWeeksTodayXL: return 16
         case .weekCalendar, .monthXL: return 20
         case .weekTimetableXL, .twoWeeksXL: return 14
