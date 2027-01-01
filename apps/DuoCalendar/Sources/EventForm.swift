@@ -381,10 +381,10 @@ struct EventFormView: View {
         Button(action: action) {
             Text(text)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(on ? Color.white : accent)
+                .foregroundStyle(on ? Color.white : store.plainTheme.accentText.su)
                 .frame(maxWidth: .infinity)
                 .frame(height: 32)
-                .background(on ? accent : accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(on ? store.plainTheme.accentFill.su : accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.borderless)
     }

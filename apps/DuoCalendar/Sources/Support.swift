@@ -255,6 +255,12 @@ struct Theme: Equatable {
     var other: UIColor
     var other2: UIColor
     var accent: UIColor
+    /// ガラスや、基調色を薄く敷いた面の上に置く、基調色の文字。基調色のままだと面の明るさに近くて読めないので、ダークでは明るく、ライトでは濃くする
+    var accentText: UIColor
+    /// 白い文字を載せる、基調色の面
+    var accentFill: UIColor
+    /// ガラスの上に置く、削除などの赤い文字
+    var warnText: UIColor
     var accentBg: UIColor
     var sun: UIColor
     var sat: UIColor
@@ -267,6 +273,11 @@ struct Theme: Equatable {
     /// 写真の上の時刻つき予定に敷く、半透明の板の色
     var plate: UIColor?
 
+    /// カレンダーの面に直接書く、基調色の文字(今日の日付など)。写真の上では読みやすいほうの色にする
+    var accentInk: UIColor {
+        photo ? accentText : accent
+    }
+
     /// 写真がないときの色(下から出る画面などは、写真があってもこちらを使う)
     static func plain(dark: Bool) -> Theme {
         if dark {
@@ -274,7 +285,8 @@ struct Theme: Equatable {
                 dark: true, photo: false, inkDark: false,
                 bg: UIColor(hex: "#1c1c1e"), ink: .white, sub: UIColor(hex: "#98989d"),
                 line: UIColor(hex: "#3a3a3c"), other: UIColor(hex: "#2a2a2d"), other2: UIColor(hex: "#242427"),
-                accent: UIColor(hex: "#4c8dff"), accentBg: UIColor(r: 76, g: 141, b: 255, a: 0.24),
+                accent: UIColor(hex: "#4c8dff"), accentText: UIColor(hex: "#c3d7ff"), accentFill: UIColor(hex: "#2f6fe4"),
+                warnText: UIColor(hex: "#ffc4bf"), accentBg: UIColor(r: 76, g: 141, b: 255, a: 0.24),
                 sun: UIColor(hex: "#f0565b"), sat: UIColor(hex: "#7191f0"),
                 chip: UIColor(hex: "#3a3a3c"), red: UIColor(hex: "#e0392b"),
                 selBg: UIColor(hex: "#1b2f4f"), nowEdge: UIColor(hex: "#1c1c1e"),
@@ -284,7 +296,8 @@ struct Theme: Equatable {
             dark: false, photo: false, inkDark: false,
             bg: .white, ink: UIColor(hex: "#1c1c1e"), sub: UIColor(hex: "#6e6e73"),
             line: UIColor(hex: "#e3e3e8"), other: UIColor(hex: "#f1f1f3"), other2: UIColor(hex: "#f7f7f9"),
-            accent: UIColor(hex: "#1f6fd6"), accentBg: UIColor(r: 31, g: 111, b: 214, a: 0.10),
+            accent: UIColor(hex: "#1f6fd6"), accentText: UIColor(hex: "#1457b8"), accentFill: UIColor(hex: "#1f6fd6"),
+            warnText: UIColor(hex: "#b3261e"), accentBg: UIColor(r: 31, g: 111, b: 214, a: 0.10),
             sun: UIColor(hex: "#d2333a"), sat: UIColor(hex: "#2f5bd0"),
             chip: UIColor(hex: "#f1f1f4"), red: UIColor(hex: "#e0392b"),
             selBg: UIColor(hex: "#e6f0fd"), nowEdge: .white,
@@ -305,6 +318,7 @@ struct Theme: Equatable {
             t.other2 = UIColor(white: 0, alpha: 0.24)
             t.chip = UIColor(white: 1, alpha: 0.18)
             t.accentBg = UIColor(r: 31, g: 111, b: 214, a: 0.42)
+            t.accentText = UIColor(hex: "#c3d7ff")
             t.sun = UIColor(hex: "#ff9a9d")
             t.sat = UIColor(hex: "#a9c0ff")
             t.shadow = UIColor(white: 0, alpha: 0.55)
@@ -318,6 +332,7 @@ struct Theme: Equatable {
             t.other2 = UIColor(white: 1, alpha: 0.3)
             t.chip = UIColor(white: 1, alpha: 0.4)
             t.accentBg = UIColor(r: 31, g: 111, b: 214, a: 0.22)
+            t.accentText = UIColor(hex: "#1457b8")
             t.sun = UIColor(hex: "#c4222a")
             t.sat = UIColor(hex: "#2449b8")
             t.shadow = UIColor(white: 1, alpha: 0.6)

@@ -63,7 +63,7 @@ struct PanelHeader: View {
                 .accessibilityIdentifier("dayPanelTitle")
                 Text(weekday)
                     .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.sheetSub)
                     .contentTransition(.identity)
                     .fixedSize()
             }
@@ -73,7 +73,7 @@ struct PanelHeader: View {
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
-                    .background(store.plainTheme.accent.su, in: Capsule())
+                    .background(store.plainTheme.accentFill.su, in: Capsule())
                     .fixedSize()
             }
             Spacer(minLength: 0)
@@ -82,7 +82,7 @@ struct PanelHeader: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.sheetSub)
                     .frame(width: 30, height: 30)
                     .background(Color.primary.opacity(0.08), in: Circle())
                     .contentShape(Circle())
@@ -113,7 +113,7 @@ struct PanelBody: View {
                 } else {
                     Text("この予定は見つかりません")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.sheetSub)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
@@ -140,7 +140,7 @@ struct DayListContent: View {
             if list.isEmpty {
                 Text("予定はありません")
                     .font(.system(size: fontSize * 0.93))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.sheetSub)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 26)
                     .padding(.bottom, 18)
@@ -179,10 +179,13 @@ struct DayListView: View {
                 } label: {
                     Label("この日に予定を追加", systemImage: "plus")
                         .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                 }
-                .buttonStyle(.glass)
+                // 後ろのカレンダーの色が透けても読めるよう、青い面に白い文字にする
+                .buttonStyle(.glassProminent)
+                .tint(store.plainTheme.accentFill.su)
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
@@ -191,6 +194,11 @@ struct DayListView: View {
         // 左右にはらうと、前後の日に替わる
         .gesture(HorizontalSwipe { store.stepDay($0) })
     }
+}
+
+extension Color {
+    /// 下から出る画面(ガラス)の上の、控えめな文字。標準の .secondary は、ガラスの上では薄くて読みにくい
+    static let sheetSub = Color.primary.opacity(0.78)
 }
 
 // MARK: - 予定の詳細
@@ -232,7 +240,7 @@ struct EventDetailView: View {
             } label: {
                 Label("一覧に戻る", systemImage: "chevron.left")
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.sheetSub)
                     .padding(.horizontal, 12)
                     .frame(height: 32)
                     .background(Color.primary.opacity(0.08), in: Capsule())
@@ -312,7 +320,7 @@ struct EventDetailView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(label)
                     .font(.system(size: fontSize * 0.83))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.sheetSub)
                     .frame(width: max(64, fontSize * 4.4), alignment: .leading)
                 Text(value)
                     .font(.system(size: fontSize))
@@ -329,7 +337,7 @@ struct EventDetailView: View {
             HStack(alignment: .center, spacing: 10) {
                 Text("カレンダー")
                     .font(.system(size: fontSize * 0.83))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.sheetSub)
                     .frame(width: max(64, fontSize * 4.4), alignment: .leading)
                 Circle()
                     .fill(event.color.su)
@@ -351,6 +359,7 @@ struct EventDetailView: View {
                 } label: {
                     Text("編集")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                 }
@@ -367,6 +376,7 @@ struct EventDetailView: View {
                 } label: {
                     Text(event.rep ? "削除(範囲を選ぶ)" : "この予定を削除")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(store.plainTheme.warnText.su)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                 }
@@ -375,7 +385,7 @@ struct EventDetailView: View {
         } else {
             Text("このカレンダーの予定は、ここからは変更できません。")
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.sheetSub)
         }
     }
 

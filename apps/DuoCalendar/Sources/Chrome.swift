@@ -147,7 +147,7 @@ struct ViewSwitcher: View {
                 .font(.system(size: size, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .foregroundStyle(on ? store.plainTheme.accent.su : Color.primary)
+                .foregroundStyle(on ? store.plainTheme.accentText.su : Color.primary)
                 .frame(maxWidth: .infinity)
                 .frame(height: itemHeight)
                 .background {
@@ -177,7 +177,7 @@ struct TodayButton: View {
         } label: {
             Text("今日")
                 .font(.system(size: fontSize, weight: .semibold))
-                .foregroundStyle(store.plainTheme.accent.su)
+                .foregroundStyle(store.plainTheme.accentText.su)
                 .padding(.horizontal, minWidth > 0 ? 6 : 16)
                 .frame(minWidth: minWidth)
                 .frame(height: height)
@@ -286,7 +286,7 @@ struct DockBar: View {
                     .opacity(0.6)
                 Text(store.view.label)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(store.plainTheme.accent.su)
+                    .foregroundStyle(store.plainTheme.accentText.su)
             }
             .padding(.horizontal, 14)
             .frame(height: 38)
@@ -355,7 +355,7 @@ struct MenuDock: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Color.white)
                 .frame(width: 52, height: 40)
-                .background(store.plainTheme.accent.su, in: Capsule())
+                .background(store.plainTheme.accentFill.su, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("予定を追加")
@@ -395,7 +395,7 @@ struct MenuDock: View {
         } label: {
             Text(mode.label)
                 .font(.system(size: mode == .list ? 12 : 15, weight: .bold))
-                .foregroundStyle(on ? store.plainTheme.accent.su : Color.primary)
+                .foregroundStyle(on ? store.plainTheme.accentText.su : Color.primary)
                 .frame(width: 52, height: 40)
                 .background {
                     if on {
@@ -433,7 +433,7 @@ struct CalModeSwitcher: View {
         } label: {
             Text(mode.label)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(on ? store.plainTheme.accent.su : Color.primary)
+                .foregroundStyle(on ? store.plainTheme.accentText.su : Color.primary)
                 .frame(width: 54, height: 34)
                 .background {
                     if on {
@@ -502,6 +502,7 @@ struct MonthPickerSheet: View {
                     store.dismissModal()
                 }
                 .fontWeight(.bold)
+                .foregroundStyle(store.plainTheme.accentText.su)
             }
             HStack(spacing: 18) {
                 Button {
@@ -509,6 +510,7 @@ struct MonthPickerSheet: View {
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.primary)
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.glass)
@@ -526,6 +528,7 @@ struct MonthPickerSheet: View {
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.primary)
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.glass)
@@ -563,7 +566,7 @@ struct MonthPickerSheet: View {
                 .foregroundStyle(on ? Color.white : Color.primary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
-                .background(on ? accent : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(on ? store.plainTheme.accentFill.su : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
                     if isNow && !on {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)

@@ -39,7 +39,7 @@ final class TwoWeeksTodayXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = XLLook.make(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
+        look = XLLook.make(options.background, dark: env.dark, photoWhite: options.photoWhite, photoText: options.photoText)
         PAST = env.settings.dimPast ? 0.5 : 1
     }
 

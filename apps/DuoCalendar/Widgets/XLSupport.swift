@@ -235,6 +235,8 @@ struct XLLook {
     var groundBottom: WColor
     var ink: WColor
     var accent: String
+    /// 目印の色の文字(accent は白い文字を載せる面の色なので、ダークの地に文字として書くと暗い)
+    var accentText: String
     var onAccent: String
     var sunday: String
     var saturday: String
@@ -242,7 +244,7 @@ struct XLLook {
     var photo: Bool = false
     var photoWhite: Bool = true
 
-    static func make(_ background: String, photoWhite: Bool = true, photoText: Double = 1) -> XLLook {
+    static func make(_ background: String, dark: Bool, photoWhite: Bool = true, photoText: Double = 1) -> XLLook {
         if background == WidgetPrefs.photo {
             // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)。今日の目印は文字の色
             let inkHex = photoWhite ? "#ffffff" : "#1c1c1e"
@@ -251,6 +253,7 @@ struct XLLook {
                 groundBottom: WColor("#000000"),
                 ink: WColor(inkHex, alpha: max(0.4, min(1, photoText))),
                 accent: inkHex,
+                accentText: inkHex,
                 onAccent: photoWhite ? "#1c1c1e" : "#ffffff",
                 sunday: photoWhite ? "#ffb3b8" : "#a3122a",
                 saturday: photoWhite ? "#bcd0ff" : "#1b3a94",
@@ -259,14 +262,17 @@ struct XLLook {
         }
         if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
             let deep = theme.deep
+            // 文字の色は、ライトとダークでそれぞれの地に合わせたもの
+            let tones = dark ? theme.dark : theme.light
             return XLLook(
                 groundTop: WColor(theme.light[0], theme.dark[0]),
                 groundBottom: WColor(theme.light[1], theme.dark[1]),
                 ink: WColor(theme.light[2], theme.dark[2]),
                 accent: XL.ACCENTS[background] ?? "#1f6fd6",
+                accentText: tones[3],
                 onAccent: deep ? "#1c2950" : "#ffffff",
-                sunday: deep ? "#ffa3ab" : "#dd3f4a",
-                saturday: deep ? "#a9c4ff" : "#4a72e0")
+                sunday: tones[4],
+                saturday: tones[5])
         }
         // 今日の目印は、アプリと同じ青
         return XLLook(
@@ -274,8 +280,9 @@ struct XLLook {
             groundBottom: WColor("#ffffff", WK.DARK_BG_LARGE),
             ink: WColor("#1c1c1e", "#ffffff"),
             accent: "#1f6fd6",
+            accentText: dark ? "#8fb6ff" : "#1f6fd6",
             onAccent: "#ffffff",
-            sunday: "#e5484d",
-            saturday: "#4f78e6")
+            sunday: dark ? "#ff7177" : "#d2333a",
+            saturday: dark ? "#8ea8ff" : "#2f5bd0")
     }
 }

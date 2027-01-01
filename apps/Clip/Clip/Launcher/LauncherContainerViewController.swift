@@ -17,8 +17,10 @@ final class LauncherContainerViewController: UIViewController {
         super.init(nibName: nil, bundle: nil)
 
         history.usesLauncher = true
-        history.selectionChanged = { [weak self] selecting in
-            self?.state.isSelecting = selecting
+        history.selectionChanged = { [weak self] selecting, count in
+            guard let state = self?.state else { return }
+            if state.isSelecting != selecting { state.isSelecting = selecting }
+            if state.selectedCount != count { state.selectedCount = count }
         }
         apply(store.theme)
     }
@@ -38,9 +40,13 @@ final class LauncherContainerViewController: UIViewController {
         fill(content.view, in: view)
         content.didMove(toParent: self)
 
-        let overlay = UIHostingController(rootView: LauncherOverlay(store: store, state: state) { [weak self] in
-            self?.history.beginSelecting()
-        })
+        let actions = ClipActions(
+            startSelecting: { [weak self] in self?.history.beginSelecting() },
+            finishSelecting: { [weak self] in self?.history.endSelecting() },
+            selectAll: { [weak self] in self?.history.selectAllFromLauncher() },
+            deleteSelected: { [weak self] in self?.history.deleteSelectedFromLauncher() }
+        )
+        let overlay = UIHostingController(rootView: LauncherOverlay(store: store, state: state, actions: actions))
         // 時計や電池の列まで使うので、置き場所は自分で計算する
         overlay.safeAreaRegions = []
         overlay.view.backgroundColor = .clear
@@ -107,10 +113,9 @@ final class LauncherContainerViewController: UIViewController {
 
     /// この場所に触れたとき、列が受け取るか。受け取らない所は、下の一覧に渡す
     private func accepts(_ point: CGPoint) -> Bool {
-        if state.isSelecting { return false }
         if state.isOpen { return true }
         return state.layout
-            .touchAreas(design: store.design, count: store.shown.count)
+            .touchAreas(design: store.design, count: store.shown.count, selecting: state.isSelecting)
             .contains { $0.contains(point) }
     }
 }
