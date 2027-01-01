@@ -196,12 +196,35 @@ final class CalendarStore {
                 guard let self = self else { return }
                 self.permission = granted ? .granted : .denied
                 if granted {
+                    #if DEBUG
+                    self.seedForTests()
+                    #endif
                     self.quickLoad()
                     self.reload()
                 }
             }
         }
     }
+
+    #if DEBUG
+    /// シミュレータでの確認用に、仮の予定を入れる(TestFlight に出す版には入らない)
+    private func seedForTests() {
+        guard ProcessInfo.processInfo.arguments.contains("-seedEvents"), let cal = ek.defaultCalendarForNewEvents else { return }
+        let first = D.firstOfMonth(Date())
+        if !CalendarStore.fetch(ek, from: first, to: D.addDays(first, 28)).filter({ $0.title.hasPrefix("見本") }).isEmpty { return }
+        for (offset, count) in [(9, 1), (10, 3), (11, 12), (17, 1), (18, 2), (23, 1)] {
+            for k in 0..<count {
+                let e = EKEvent(eventStore: ek)
+                e.title = "見本 \(k + 1)"
+                e.calendar = cal
+                e.startDate = D.addDays(first, offset).addingTimeInterval(Double(8 + k) * 3600)
+                e.endDate = e.startDate.addingTimeInterval(1800)
+                try? ek.save(e, span: .thisEvent, commit: false)
+            }
+        }
+        try? ek.commit()
+    }
+    #endif
 
     /// アプリを離れるとき。予定や設定を変えたかもしれないので、ホーム画面のウィジェットを描き直してもらう
     func wentBackground() {

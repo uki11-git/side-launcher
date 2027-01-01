@@ -215,8 +215,14 @@ struct MainLayout: View {
                     .ignoresSafeArea(.container, edges: .bottom)
             }
         }
-        .overlay {
-            dayPanel
+        .background {
+            // その日の予定を、この列の幅に収めて下から出す
+            DaySheetAnchor(
+                store: store,
+                on: store.panel != nil && !store.isWide,
+                detail: store.panel?.eventKey != nil,
+                covered: store.modal != nil,
+                style: sheetStyle)
         }
         .overlay {
             if store.menuOpen {
@@ -238,21 +244,11 @@ struct MainLayout: View {
         }
     }
 
-    /// その日の予定(下から出す形)。カレンダーの幅に収め、下の帯があるときはその上に置く
-    private var dayPanel: some View {
-        let on = store.panel != nil && !store.isWide
-        let bottom = metrics.hasRail ? max(4, 10 - metrics.bottomInset) : dockBottomPadding + (store.settings.dock == .top ? 62 : 46)
-        return GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                if on {
-                    FloatingDayPanel(available: geo.size.height, gap: bottom + metrics.bottomInset)
-                        .padding(.horizontal, 6)
-                        .padding(.bottom, bottom)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
-            .animation(.snappy(duration: 0.32), value: on)
+    private var sheetStyle: UIUserInterfaceStyle {
+        switch store.settings.theme {
+        case .auto: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 
