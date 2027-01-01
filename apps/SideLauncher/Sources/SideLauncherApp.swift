@@ -121,12 +121,8 @@ struct LauncherView: View {
     }
 
     private func open(_ item: LauncherItem) {
-        guard let url = URL(string: item.url.trimmingCharacters(in: .whitespaces)) else {
-            failedTitle = item.title
-            return
-        }
-        openURL(url) { accepted in
-            if !accepted { failedTitle = item.title }
+        Task {
+            if await !AppOpener.open(item.url) { failedTitle = item.title }
         }
     }
 }

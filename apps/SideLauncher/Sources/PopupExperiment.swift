@@ -65,9 +65,8 @@ struct OpenLauncherItemIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let target = URL(string: url.trimmingCharacters(in: .whitespaces)) else { return .result() }
-        let opened = await UIApplication.shared.open(target)
-        if !opened {
+        let opened = await AppOpener.open(url)
+        if !opened, let target = URL(string: url.trimmingCharacters(in: .whitespaces)) {
             // まだ画面が前に出ていないなどで開けなかったときは、画面が出てから開き直す
             PendingOpen.url = target
             NotificationCenter.default.post(name: .launcherOpenPending, object: nil)

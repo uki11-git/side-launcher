@@ -125,7 +125,7 @@ struct ItemEditor: View {
                 } header: {
                     Text("開く URL")
                 } footer: {
-                    Text("アプリの URL スキームを入れます。ショートカットを実行するときは shortcuts://run-shortcut?name=名前 です。")
+                    Text("アプリの URL スキームを入れます。app: に続けてアプリの ID を書くと、そのアプリを直接開きます(実験)。時計は app:com.apple.mobiletimer です。")
                 }
                 Section {
                     HStack(spacing: 12) {
