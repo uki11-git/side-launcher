@@ -258,7 +258,18 @@ private extension HistoryViewController
                 
                 switch representation.type
                 {
-                case .text: cell.contentLabel.text = representation.stringValue
+                case .text:
+                    // 自分用の追加: 中身が空や、目に見えない文字だけのときは、何が入っているかを表示する(原因調査用)
+                    let string = representation.stringValue ?? ""
+                    if string.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.contains(where: { $0.properties.generalCategory != .format && $0.value != 0xFFFC && $0.value != 0xFFFD })
+                    {
+                        cell.contentLabel.text = string
+                    }
+                    else
+                    {
+                        let codes = string.unicodeScalars.prefix(6).map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
+                        cell.contentLabel.text = "(表示できる文字なし: \(string.unicodeScalars.count)文字 \(codes))"
+                    }
                 case .attributedText: cell.contentLabel.text = representation.attributedStringValue?.string
                 case .url: cell.contentLabel.text = representation.urlValue?.absoluteString
                 case .image:

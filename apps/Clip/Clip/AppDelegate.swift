@@ -141,7 +141,10 @@ struct SaveClippingIntent: AppIntent
     
     func perform() async throws -> some IntentResult
     {
-        let text = self.content
+        // ショートカットがクリップボードを文字にできなかったとき、目に見えない代用の文字(U+FFFC など)だけが
+        // 渡されることがある。そのまま保存すると中身のない行になるので、取り除いてから判断する。
+        let invisible = CharacterSet(charactersIn: "\u{FFFC}\u{FFFD}\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}")
+        let text = String(String.UnicodeScalarView(self.content.unicodeScalars.filter { !invisible.contains($0) }))
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
         
