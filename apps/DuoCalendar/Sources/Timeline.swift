@@ -908,8 +908,8 @@ final class TimelineView: UIView, UIScrollViewDelegate {
         let index = currentIndex
         if index != reportedIndex {
             reportedIndex = index
-            // 見出しの月は、動かしている間も追いかける(週は、見えている 7 日のまん中の日の月)
-            let shownDay = weekMode ? day(index + 3) : day(index)
+            // 見出しの月は、動かしている間も追いかける(週は、決め方は weekTitleDay)
+            let shownDay = weekMode ? store.weekTitleDay(day(index)) : day(index)
             let next: Date? = index == leftIndex ? nil : shownDay
             if store.previewTitle != next {
                 store.previewTitle = next

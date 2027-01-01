@@ -109,6 +109,8 @@ final class CalendarStore {
     private(set) var shown: Date = D.firstOfMonth(Date())
     /// 週で、いちばん左に見えている日
     private(set) var anchor: Date = D.sunday(Date())
+    /// 週へ移ったときに基準にした日。その日が見えている間は、見出しにその日の月を出す(月をまたぐ週で、前の月に戻って見えないように)
+    private var weekRef: Date? = nil
     /// 日で見ている日
     private(set) var dayAt: Date = D.day(Date())
     private(set) var today: Date = D.day(Date())
@@ -660,6 +662,7 @@ final class CalendarStore {
         case .week:
             if d1 < anchor || d1 > D.addDays(anchor, 6) {
                 anchor = D.sunday(d1)
+                weekRef = d1
             }
         case .month:
             if rolling {
@@ -996,7 +999,10 @@ final class CalendarStore {
     func timelineSettled(_ mode: ViewMode, day: Date) {
         previewTitle = nil
         if mode == .week {
-            if anchor != day { anchor = day }
+            if anchor != day {
+                anchor = day
+                weekRef = nil
+            }
         } else if mode == .day {
             if dayAt != day { dayAt = day }
         }
@@ -1008,7 +1014,7 @@ final class CalendarStore {
     /// いま見ている場所(予定の読み込みや、年月を選ぶ画面の基準にする)
     var seen: Date {
         switch view {
-        case .week: return anchor
+        case .week: return weekTitleDay(anchor)
         case .day: return dayAt
         case .month, .list: return shown
         }
@@ -1026,12 +1032,21 @@ final class CalendarStore {
         }
     }
 
+    /// start から始まる 7 日間の見出しに、どの日の月を出すか。
+    /// 週へ移ったときの基準の日 → 今日 → まん中の日 の順に、見えているものを使う
+    func weekTitleDay(_ start: Date) -> Date {
+        let end = D.addDays(start, 6)
+        if let d = weekRef, d >= start, d <= end { return d }
+        if today >= start && today <= end { return today }
+        return D.addDays(start, 3)
+    }
+
     /// 見出しに出す月
     var titleDate: Date {
         if let p = previewTitle { return p }
         switch view {
         case .day: return dayAt
-        case .week: return D.addDays(anchor, 3)
+        case .week: return weekTitleDay(anchor)
         case .month, .list: return shown
         }
     }
@@ -1065,6 +1080,7 @@ final class CalendarStore {
         let wasDay = view == .day
         if v == .week {
             anchor = D.sunday(focus)
+            weekRef = focus
         } else if v == .day {
             // 前に見ていた日が、いま見ている週(月)の中にあれば、その日に戻る。なければ今日か、その週(月)の最初の日
             let keep: Bool
@@ -1115,6 +1131,7 @@ final class CalendarStore {
         }
         shown = D.firstOfMonth(today)
         anchor = D.sunday(today)
+        weekRef = nil
         dayAt = today
         rollTo(today)
         previewTitle = nil
@@ -1127,6 +1144,7 @@ final class CalendarStore {
     func pickMonth(year: Int, month: Int) {
         shown = D.make(year, month, 1)
         anchor = D.sunday(shown)
+        weekRef = shown
         dayAt = D.sameMonth(shown, today) ? today : shown
         rollTo(shown, byMonth: true)
         previewTitle = nil
