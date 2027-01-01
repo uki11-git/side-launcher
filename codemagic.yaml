@@ -102,8 +102,20 @@ workflows:
     environment:
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.uki11.sidelauncher
+        # Codemagic の Code signing identities に登録した名前(証明書は他の2つと共通)
+        provisioning_profiles:
+          - sidelauncher
+        certificates:
+          - dist
+    triggering:
+      # 枝「claude/testflight-launcher」に変更を送ったときだけ動く(main への変更では動かない)
+      events:
+        - push
+      branch_patterns:
+        - pattern: "claude/testflight-launcher"
+          include: true
+          source: true
+      cancel_previous_builds: true
     scripts:
       - name: Show Xcode version
         script: xcodebuild -version
