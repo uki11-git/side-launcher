@@ -236,6 +236,9 @@ struct WEnv {
 enum WK {
     // 色。背景の設定(標準・色・写真)に合わせて、組み立ての前に usePalette で入れ替える
     static var BG = WColor("#ffffff", "#1c1c1e")
+    /// 標準の背景の、ダークモードの色(小・中と、特大)。設定で、グレーと真っ黒を選べる
+    static var DARK_BG = "#1c1c1e"
+    static var DARK_BG_LARGE = "#242426"
     /// 背景を上から下へ色を変えて塗るときの、下の色
     static var BG_BOTTOM = WColor("#ffffff", "#1c1c1e")
     static var INK = WColor("#1c1c1e", "#ffffff")
@@ -252,8 +255,11 @@ enum WK {
     static var NOW_EDGE = WColor("#ffffff", "#1c1c1e")
     static let NOW_EDGE_W: Double = 0.5
 
-    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か、photoText = その濃さ(0.4〜1)
-    static func usePalette(_ background: String, photoWhite: Bool, photoText: Double) {
+    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か、photoText = その濃さ(0.4〜1)、
+    /// darkBlack = 標準の背景を、ダークモードで真っ黒にするか
+    static func usePalette(_ background: String, photoWhite: Bool, photoText: Double, darkBlack: Bool) {
+        DARK_BG = darkBlack ? "#000000" : "#1c1c1e"
+        DARK_BG_LARGE = darkBlack ? "#000000" : "#242426"
         if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
             BG = WColor(theme.light[0], theme.dark[0])
             BG_BOTTOM = WColor(theme.light[1], theme.dark[1])
@@ -278,8 +284,8 @@ enum WK {
             LINE = WColor(ink, alpha: 0.28)
             NOW_EDGE = WColor(photoWhite ? "#1c1c1e" : "#ffffff")
         } else {
-            BG = WColor("#ffffff", "#1c1c1e")
-            BG_BOTTOM = WColor("#ffffff", "#1c1c1e")
+            BG = WColor("#ffffff", DARK_BG)
+            BG_BOTTOM = WColor("#ffffff", DARK_BG)
             INK = WColor("#1c1c1e", "#ffffff")
             SUB = WColor("#6e6e73", "#a0a0a6")
             MAIN = WColor("#1f6fd6", "#4c8dff")
@@ -287,7 +293,7 @@ enum WK {
             SUN = WColor("#d2333a", "#ff7177")
             SAT = WColor("#2f5bd0", "#8ea8ff")
             LINE = WColor("#ececf0", "#36363a")
-            NOW_EDGE = WColor("#ffffff", "#1c1c1e")
+            NOW_EDGE = WColor("#ffffff", DARK_BG)
         }
     }
 

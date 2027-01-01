@@ -270,8 +270,8 @@ struct XLLook {
         }
         // 今日の目印は、アプリと同じ青
         return XLLook(
-            groundTop: WColor("#ffffff", "#242426"),
-            groundBottom: WColor("#ffffff", "#242426"),
+            groundTop: WColor("#ffffff", WK.DARK_BG_LARGE),
+            groundBottom: WColor("#ffffff", WK.DARK_BG_LARGE),
             ink: WColor("#1c1c1e", "#ffffff"),
             accent: "#1f6fd6",
             onAccent: "#ffffff",

@@ -98,7 +98,7 @@ final class MonthXLBuilder {
             usePhoto = true
             ON_TODAY = UIColor(hex: options.photoWhite ? "#1c1c1e" : "#ffffff")
         } else {
-            GROUND = WColor("#ffffff", "#242426")
+            GROUND = WColor("#ffffff", WK.DARK_BG_LARGE)
             GROUND_PAIR = []
             INK = WColor("#1c1c1e", "#ffffff")
             // 今日の目印(アプリと同じ青)

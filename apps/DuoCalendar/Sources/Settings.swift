@@ -245,6 +245,8 @@ struct WidgetPrefs: Codable, Equatable {
 
     /// 背景。"標準"(白・黒)か、色の名前か、"写真"
     var background: String = "標準"
+    /// 標準の背景を、ダークモードで真っ黒にするか(false はグレー)
+    var darkBlack: Bool = false
     /// 文字の大きさ("小"・"標準"・"大"・"特大"・"自動"・"数字で指定")
     var size: String = "標準"
     /// 「数字で指定」のときの大きさ(pt)。0.5 きざみ
@@ -288,6 +290,7 @@ struct WidgetPrefs: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let bg = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "標準"
         background = (bg == WidgetPrefs.photo || WidgetPrefs.themes.contains(bg)) ? bg : "標準"
+        darkBlack = (try? c.decodeIfPresent(Bool.self, forKey: .darkBlack)) ?? false
         let sz = (try? c.decodeIfPresent(String.self, forKey: .size)) ?? "標準"
         size = (WidgetPrefs.sizes.contains(sz) || sz == WidgetPrefs.auto || sz == WidgetPrefs.custom) ? sz : "標準"
         let pt = (try? c.decodeIfPresent(Double.self, forKey: .points)) ?? 9
