@@ -77,10 +77,18 @@ struct TopBar: View {
     }
 }
 
+// MARK: - ガラスの種類
+
+extension EnvironmentValues {
+    /// ボタンのガラスの種類。ふだんは標準。右端の列では、より透けるもの(clear)を使う
+    @Entry var chromeGlass: Glass = .regular
+}
+
 // MARK: - ボタン
 
 struct GearButton: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(\.chromeGlass) private var chromeGlass
     var size: CGFloat = 40
 
     var body: some View {
@@ -93,7 +101,7 @@ struct GearButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffect(chromeGlass.interactive(), in: .circle)
         .accessibilityLabel("設定")
         .accessibilityIdentifier("gear")
     }
@@ -102,6 +110,7 @@ struct GearButton: View {
 /// リスト・日・週・月の切り替え。選んでいるものの下の印が、はずむように移る
 struct ViewSwitcher: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(\.chromeGlass) private var chromeGlass
     @Namespace private var ns
     /// 縦に並べるか(iPhone Duo の右端の列で使う)
     let vertical: Bool
@@ -123,7 +132,7 @@ struct ViewSwitcher: View {
             }
         }
         .padding(3)
-        .glassEffect(.regular.interactive(), in: shape)
+        .glassEffect(chromeGlass.interactive(), in: shape)
         .animation(.bouncy(duration: 0.36), value: store.view)
         .sensoryFeedback(.selection, trigger: store.view)
     }
@@ -156,6 +165,7 @@ struct ViewSwitcher: View {
 
 struct TodayButton: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(\.chromeGlass) private var chromeGlass
     var height: CGFloat = 38
     var fontSize: CGFloat = 14
     /// 幅をそろえたいときの最小の幅(0 なら、文字に合わせる)
@@ -174,13 +184,14 @@ struct TodayButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffect(chromeGlass.interactive(), in: .capsule)
     }
 }
 
 /// 仕事と、それ以外の切り替え。押すたびに 両方 → 仕事 → ほか と替わる。絞り込んでいる間は色をつける
 struct ModeButton: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(\.chromeGlass) private var chromeGlass
     var height: CGFloat = 38
     var minWidth: CGFloat = 50
 
@@ -188,7 +199,7 @@ struct ModeButton: View {
         let mode = store.calMode
         let filtered = mode != .all
         let accent = store.plainTheme.accent.su
-        let glass: Glass = filtered ? Glass.regular.tint(accent).interactive() : Glass.regular.interactive()
+        let glass: Glass = filtered ? chromeGlass.tint(accent).interactive() : chromeGlass.interactive()
         Button {
             store.showDock()
             store.setMode(mode.next)
@@ -210,6 +221,7 @@ struct ModeButton: View {
 /// 予定の追加。いちばんよく使うボタンなので、これだけ基調色をつける
 struct AddButton: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(\.chromeGlass) private var chromeGlass
     var size: CGFloat = 38
 
     var body: some View {
@@ -223,7 +235,7 @@ struct AddButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(Glass.regular.tint(store.plainTheme.accent.su).interactive(), in: .circle)
+        .glassEffect(chromeGlass.tint(store.plainTheme.accent.su).interactive(), in: .circle)
         .accessibilityLabel("予定を追加")
     }
 }
@@ -464,6 +476,8 @@ struct RailView: View {
         }
         .opacity(busy ? 0.3 : 1)
         .allowsHitTesting(!busy)
+        // 列の後ろには予定が来ないので、文字が読みにくくなる心配が少ない。より透けるガラスにする
+        .environment(\.chromeGlass, .clear)
         .animation(.easeOut(duration: 0.2), value: busy)
     }
 }
