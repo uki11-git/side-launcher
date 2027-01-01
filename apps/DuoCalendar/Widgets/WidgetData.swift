@@ -171,24 +171,27 @@ struct WEnv {
     let dark: Bool
     /// 画面の倍率
     let scale: Double
-    /// ウィジェットの設定(アプリの設定画面で決めたもの)
+    /// このウィジェットの設定(アプリの設定画面で決めたもの。一括設定か、ウィジェットごとの設定)
     let prefs: WidgetPrefs
     /// 背景。"標準"・色の名前・"写真"(写真が無いときは "標準" に直してある)
     let background: String
     /// 写真の上の文字が白か
     let photoWhite: Bool
+    /// 写真の上の文字の濃さ(0.4〜1)
+    let photoText: Double
 
-    init(entry: DuoEntry, dark: Bool, scale: Double, background: String) {
+    init(entry: DuoEntry, dark: Bool, scale: Double, prefs: WidgetPrefs, background: String) {
         now = entry.date
         today = D.day(entry.date)
         tomorrow = D.addDays(D.day(entry.date), 1)
         events = entry.events
         settings = entry.settings
-        prefs = entry.settings.widgets
+        self.prefs = prefs
         self.background = background
-        photoWhite = entry.settings.widgets.photoInk != "black"
+        photoWhite = prefs.photoInk != "black"
+        photoText = Double(max(40, min(100, prefs.photoText))) / 100
         // ウィジェットに出さないカレンダー。アプリと同じにするか、ウィジェットだけの決め方にするか
-        hidden = Set(entry.settings.widgets.sameCalendars ? entry.settings.hidden : entry.settings.widgets.hidden)
+        hidden = Set(prefs.sameCalendars ? entry.settings.hidden : prefs.hidden)
         width = Double(entry.size.width)
         height = Double(entry.size.height)
         self.dark = dark
@@ -246,8 +249,8 @@ enum WK {
     static var NOW_EDGE = WColor("#ffffff", "#1c1c1e")
     static let NOW_EDGE_W: Double = 0.5
 
-    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か
-    static func usePalette(_ background: String, photoWhite: Bool) {
+    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か、photoText = その濃さ(0.4〜1)
+    static func usePalette(_ background: String, photoWhite: Bool, photoText: Double) {
         if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
             BG = WColor(theme.light[0], theme.dark[0])
             BG_BOTTOM = WColor(theme.light[1], theme.dark[1])
@@ -263,8 +266,8 @@ enum WK {
             let ink = photoWhite ? "#ffffff" : "#1c1c1e"
             BG = WColor("#000000")
             BG_BOTTOM = WColor("#000000")
-            INK = WColor(ink)
-            SUB = WColor(ink, alpha: 0.82)
+            INK = WColor(ink, alpha: photoText)
+            SUB = WColor(ink, alpha: 0.82 * photoText)
             MAIN = WColor(photoWhite ? "#4c8dff" : "#1f6fd6")
             ON_MAIN = WColor("#ffffff")
             SUN = WColor(photoWhite ? "#ffb3b8" : "#a3122a")
@@ -285,16 +288,24 @@ enum WK {
         }
     }
 
-    /// 背景の写真を読む。ウィジェットの形(小・中・特大)に合わせて切り抜いたものを、アプリが共有の置き場所に置いている
-    static func loadPhoto(width: Double, height: Double) -> UIImage? {
+    /// 背景の写真を読む。ウィジェットの形(ほぼ正方形・横長・縦長)に合わせて切り抜いたものを、アプリが共有の置き場所に置いている。
+    /// scope = ウィジェットの種類の名前(ウィジェットごとの写真)。その写真が無ければ、一括設定の写真を使う
+    static func loadPhoto(scope: String, width: Double, height: Double) -> UIImage? {
         var shape = "small"
         if height > width * 1.25 {
             shape = "tall"
         } else if width > height * 1.5 {
             shape = "wide"
         }
-        guard let url = AppSettings.widgetPhotoURL(shape) else { return nil }
-        return UIImage(contentsOfFile: url.path)
+        if let url = AppSettings.widgetPhotoURL(scope: scope, shape: shape),
+           let picture = UIImage(contentsOfFile: url.path) {
+            return picture
+        }
+        if scope != AppSettings.photoScopeAll,
+           let url = AppSettings.widgetPhotoURL(scope: AppSettings.photoScopeAll, shape: shape) {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return nil
     }
 
     static let DAY_NAMES: [String] = ["日", "月", "火", "水", "木", "金", "土"]

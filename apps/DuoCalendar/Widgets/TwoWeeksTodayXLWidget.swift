@@ -17,6 +17,8 @@ final class TwoWeeksTodayXLBuilder {
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
+        /// 写真の上の文字の濃さ(0.4〜1)
+        var photoText: Double = 1
     }
 
     /// 文字の大きさ。[時間割の予定名, 2 週間のカレンダーの予定名]
@@ -34,7 +36,7 @@ final class TwoWeeksTodayXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite)
+        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
         PAST = env.settings.dimPast ? 0.5 : 1
     }
 

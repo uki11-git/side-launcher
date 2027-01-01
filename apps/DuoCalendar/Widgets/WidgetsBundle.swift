@@ -4,20 +4,6 @@ import WidgetKit
 
 // ホーム画面のウィジェットの一覧と、その出し方。
 
-/// どのウィジェットか
-enum DuoWidgetKind {
-    case todaySmall
-    case todayMonth
-    case nextWeek
-    case timetable
-    case timetableTitles
-    case weekCalendar
-    case monthXL
-    case weekTimetableXL
-    case twoWeeksTodayXL
-    case twoWeeksXL
-}
-
 /// ウィジェットの背景。1 色か、上から下へ色を変えて塗る。写真があれば、その上に写真と、写真を暗く(明るく)する色を重ねる
 private struct WidgetBackground: View {
     let top: UIColor
@@ -68,31 +54,41 @@ struct DuoWidgetView: View {
 
     /// 色を決めるだけで、大きさや開始時刻の設定を持たないウィジェットか
     private var isSimple: Bool {
-        switch kind {
-        case .todaySmall, .todayMonth, .nextWeek, .timetable, .timetableTitles:
-            return true
-        case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL:
-            return false
+        !kind.hasSize
+    }
+
+    /// 文字の大きさの設定を、このウィジェットで使える形に直す。
+    /// 「自動」は月カレンダーだけ、「数字で指定」は週カレンダー・月カレンダー・2 週間カレンダーだけ。使えないときは「標準」
+    private func sizeName(_ prefs: WidgetPrefs) -> String {
+        if prefs.size == WidgetPrefs.auto {
+            return kind.hasAutoSize ? WidgetPrefs.auto : "標準"
         }
+        if prefs.size == WidgetPrefs.custom {
+            return kind.hasPoints ? WidgetPrefs.custom : "標準"
+        }
+        return prefs.size
     }
 
     private func makeRoot() -> WNode {
-        let prefs = entry.settings.widgets
+        // このウィジェットの設定。ウィジェットごとの設定にしていればそれ、なければ一括設定
+        let prefs = entry.settings.widgetPrefs(for: kind)
+        let own = entry.settings.widgetOwn.contains(kind.rawValue)
         let width = Double(entry.size.width)
         let height = Double(entry.size.height)
         // 背景。写真を選んでいても、写真が無いとき(まだ選んでいない、共有の置き場所を使えない)は標準にする
         var background = prefs.background
         var photo: UIImage? = nil
         if background == WidgetPrefs.photo {
-            photo = WK.loadPhoto(width: width, height: height)
+            photo = WK.loadPhoto(scope: own ? kind.rawValue : AppSettings.photoScopeAll, width: width, height: height)
             if photo == nil {
                 background = WidgetPrefs.standard
             }
         }
         let photoWhite = prefs.photoInk != "black"
-        WK.usePalette(background, photoWhite: photoWhite)
+        let photoText = Double(max(40, min(100, prefs.photoText))) / 100
+        WK.usePalette(background, photoWhite: photoWhite, photoText: photoText)
 
-        let env = WEnv(entry: entry, dark: scheme == .dark, scale: Double(displayScale), background: background)
+        let env = WEnv(entry: entry, dark: scheme == .dark, scale: Double(displayScale), prefs: prefs, background: background)
         if !entry.canRead {
             return WK.message("カレンダーを読めません。\nDuoカレンダーを開いて、カレンダーへのアクセスを許可してください。", url: env.appURL())
         }
@@ -123,7 +119,9 @@ struct DuoWidgetView: View {
             return TimetableBuilder(env: env, wrap: true).build()
         case .weekCalendar:
             var o = WeekCalendarBuilder.Options()
-            o.size = prefs.size
+            o.size = sizeName(prefs)
+            o.points = max(6, min(kind.maxPoints, prefs.points))
+            o.photoText = env.photoText
             o.time = prefs.time
             o.background = env.background
             o.plate = prefs.plate
@@ -131,7 +129,9 @@ struct DuoWidgetView: View {
             return WeekCalendarBuilder(env: env, options: o).build()
         case .monthXL:
             var o = MonthXLBuilder.Options()
-            o.size = prefs.size
+            o.size = sizeName(prefs)
+            o.points = max(6, min(kind.maxPoints, prefs.points))
+            o.photoText = env.photoText
             o.range = prefs.monthRange
             o.align = prefs.monthAlign
             o.time = prefs.time
@@ -142,7 +142,8 @@ struct DuoWidgetView: View {
             var o = WeekTimetableXLBuilder.Options()
             o.range = prefs.weekRange
             o.hours = prefs.hours
-            o.size = prefs.size
+            o.size = sizeName(prefs)
+            o.photoText = env.photoText
             o.background = env.background
             o.photoWhite = env.photoWhite
             return WeekTimetableXLBuilder(env: env, options: o).build()
@@ -150,7 +151,8 @@ struct DuoWidgetView: View {
             var o = TwoWeeksTodayXLBuilder.Options()
             o.ahead = prefs.ahead
             o.hours = prefs.hours
-            o.size = prefs.size
+            o.size = sizeName(prefs)
+            o.photoText = env.photoText
             o.background = env.background
             o.photoWhite = env.photoWhite
             return TwoWeeksTodayXLBuilder(env: env, options: o).build()
@@ -158,7 +160,9 @@ struct DuoWidgetView: View {
             var o = TwoWeeksXLBuilder.Options()
             o.layout = prefs.twoWeekLayout
             o.place = prefs.twoWeekPlace
-            o.size = prefs.size
+            o.size = sizeName(prefs)
+            o.points = max(6, min(kind.maxPoints, prefs.points))
+            o.photoText = env.photoText
             o.background = env.background
             o.photoWhite = env.photoWhite
             return TwoWeeksXLBuilder(env: env, options: o).build()

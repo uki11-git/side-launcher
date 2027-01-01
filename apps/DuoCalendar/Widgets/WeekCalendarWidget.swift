@@ -28,6 +28,8 @@ final class WeekCalendarBuilder {
         var plate: Int = 0
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
+        /// 写真の上の文字の濃さ(0.4〜1)
+        var photoText: Double = 1
     }
 
     static let SIZES: [String: Sizes] = [
@@ -170,14 +172,15 @@ final class WeekCalendarBuilder {
             // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)
             let isWhite = options.photoWhite
             let inkHex = isWhite ? "#ffffff" : "#1c1c1e"
+            let strength = max(0.4, min(1, options.photoText))
             var look = Look(
-                ink: WColor(inkHex),
+                ink: WColor(inkHex, alpha: strength),
                 // 今日はアプリと同じ青(白い文字のときは、暗い写真の上でも見える明るい青)
                 accent: WColor(isWhite ? "#4c8dff" : "#1f6fd6"),
                 onAccent: WColor("#ffffff"),
-                sunday: WColor(isWhite ? "#ffb3b8" : "#a3122a"),
-                saturday: WColor(isWhite ? "#bcd0ff" : "#1b3a94"),
-                soft: WColor(inkHex, alpha: 0.85))
+                sunday: WColor(isWhite ? "#ffb3b8" : "#a3122a", alpha: strength),
+                saturday: WColor(isWhite ? "#bcd0ff" : "#1b3a94", alpha: strength),
+                soft: WColor(inkHex, alpha: 0.85 * strength))
             look.styled = true
             look.photo = true
             look.deepLight = isWhite

@@ -20,6 +20,8 @@ final class MonthXLBuilder {
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
+        /// 写真の上の文字の濃さ(0.4〜1)
+        var photoText: Double = 1
     }
 
     /// 予定の入れ方。size = 文字、chip = 1 件の高さ、time = 時刻の文字、gap = 予定の間、tight = 詰めた形か
@@ -89,9 +91,10 @@ final class MonthXLBuilder {
             let inkHex = options.photoWhite ? "#ffffff" : "#1c1c1e"
             GROUND = WColor("#000000")
             GROUND_PAIR = []
-            INK = WColor(inkHex)
+            let strength = max(0.4, min(1, options.photoText))
+            INK = WColor(inkHex, alpha: strength)
             TODAY_COLOR = UIColor(hex: inkHex)
-            GRAY = WColor(inkHex, alpha: 0.8)
+            GRAY = WColor(inkHex, alpha: 0.8 * strength)
             usePhoto = true
             ON_TODAY = UIColor(hex: options.photoWhite ? "#1c1c1e" : "#ffffff")
         } else {

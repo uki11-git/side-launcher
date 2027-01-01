@@ -749,7 +749,7 @@ final class CalendarStore {
         if s == settings { return }
         let old = settings
         settings = s
-        if old.widgets != s.widgets || old.hidden != s.hidden || old.colors != s.colors || old.inks != s.inks || old.dimPast != s.dimPast {
+        if old.widgets != s.widgets || old.widgetEach != s.widgetEach || old.widgetOwn != s.widgetOwn || old.hidden != s.hidden || old.colors != s.colors || old.inks != s.inks || old.dimPast != s.dimPast {
             widgetsDirty = true
         }
         scheduleSave()

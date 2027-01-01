@@ -19,6 +19,8 @@ final class TwoWeeksXLBuilder {
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
+        /// 写真の上の文字の濃さ(0.4〜1)
+        var photoText: Double = 1
     }
 
     static let SIZES: [String: Double] = ["小": 7, "標準": 8, "大": 9, "特大": 10]
@@ -103,7 +105,7 @@ final class TwoWeeksXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite)
+        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
         if options.background == WidgetPrefs.photo {
             let veil: UIColor = options.photoWhite ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 1, alpha: 0.6)
             cardColor = WColor(veil)

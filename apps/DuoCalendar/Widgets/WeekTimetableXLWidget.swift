@@ -17,6 +17,8 @@ final class WeekTimetableXLBuilder {
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
+        /// 写真の上の文字の濃さ(0.4〜1)
+        var photoText: Double = 1
     }
 
     static let SIZES: [String: Double] = ["小": 7.5, "標準": 8.5, "大": 9.5, "特大": 10.5]
@@ -35,14 +37,14 @@ final class WeekTimetableXLBuilder {
         var photoWhite: Bool = true
     }
 
-    static func makeLook(_ background: String, photoWhite: Bool = true) -> Look {
+    static func makeLook(_ background: String, photoWhite: Bool = true, photoText: Double = 1) -> Look {
         if background == WidgetPrefs.photo {
             // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)。今日の目印は文字の色
             let inkHex = photoWhite ? "#ffffff" : "#1c1c1e"
             return Look(
                 groundTop: WColor("#000000"),
                 groundBottom: WColor("#000000"),
-                ink: WColor(inkHex),
+                ink: WColor(inkHex, alpha: max(0.4, min(1, photoText))),
                 accent: inkHex,
                 onAccent: photoWhite ? "#1c1c1e" : "#ffffff",
                 sunday: photoWhite ? "#ffb3b8" : "#a3122a",
@@ -90,7 +92,7 @@ final class WeekTimetableXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite)
+        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
         PAST = env.settings.dimPast ? 0.5 : 1
     }
 
