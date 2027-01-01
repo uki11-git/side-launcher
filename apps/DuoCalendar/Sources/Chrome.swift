@@ -95,6 +95,7 @@ struct GearButton: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("設定")
+        .accessibilityIdentifier("gear")
     }
 }
 

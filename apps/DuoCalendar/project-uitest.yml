@@ -1,0 +1,26 @@
+# シミュレータで画面の動きを確かめるときだけ使う設定(ふだんのビルドと TestFlight では project.yml を使う)
+include:
+  - project.yml
+targets:
+  DuoCalendarUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: DuoCalendar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.uki11.duocalendar.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  UITests:
+    build:
+      targets:
+        DuoCalendar: all
+        DuoCalendarUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - DuoCalendarUITests

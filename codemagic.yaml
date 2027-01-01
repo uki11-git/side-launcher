@@ -175,3 +175,94 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: false
+
+  # シミュレータ(閉じた iPhone Duo)で、カレンダーの「その日の予定」の動きを確かめる。
+  # 枝「claude/calendar-sim」に送ったときだけ動く。TestFlight には送らない
+  calendar-simulator:
+    name: "DuoCalendar simulator check"
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: "claude/calendar-sim"
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Install XcodeGen
+        script: which xcodegen || brew install xcodegen
+      - name: Generate project
+        script: cd apps/DuoCalendar && xcodegen generate --spec project-uitest.yml
+      - name: Boot iPhone Duo
+        script: |
+          set -e
+          UDID=$(xcrun simctl list devices available | grep "iPhone Duo" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
+          if [ -z "$UDID" ]; then
+            RT=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-27-[0-9]+' | tail -1)
+            UDID=$(xcrun simctl create ci-duo "iPhone Duo" "$RT")
+          fi
+          echo "UDID=$UDID" >> $CM_ENV
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build for testing
+        script: |
+          set -o pipefail
+          cd apps/DuoCalendar
+          xcodebuild build-for-testing -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tee sim.log | grep -E "error:|BUILD|TEST" 
+          xcrun simctl install "$UDID" simbuild/Build/Products/Debug-iphonesimulator/DuoCalendar.app
+          xcrun simctl privacy "$UDID" grant calendar com.uki11.duocalendar
+      - name: Check 1ClosedDuo
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/1ClosedDuo.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test1ClosedDuo
+      - name: Check 2Opens
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/2Opens.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test2Opens
+      - name: Check 3WidthFits
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/3WidthFits.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test3WidthFits
+      - name: Check 4RailWorks
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/4RailWorks.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test4RailWorks
+      - name: Check 5DayBehind
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/5DayBehind.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test5DayBehind
+      - name: Check 6SwipeClose
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/6SwipeClose.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test6SwipeClose
+      - name: Check 7HeightAndPosition
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/7HeightAndPosition.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test7HeightAndPosition
+      - name: Check 8Form
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          xcodebuild test-without-building -project DuoCalendar.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "results/8Form.xcresult" -only-testing:DuoCalendarUITests/DaySheetUITests/test8Form
+      - name: Export screenshots
+        ignore_failure: true
+        script: |
+          cd apps/DuoCalendar
+          for r in results/*.xcresult; do
+            xcrun xcresulttool export attachments --path "$r" --output-path "shots/$(basename "$r" .xcresult)"
+          done
+          zip -qry shots.zip shots
+    artifacts:
+      - apps/DuoCalendar/shots.zip
+      - apps/DuoCalendar/sim.log

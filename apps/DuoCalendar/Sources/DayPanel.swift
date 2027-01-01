@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// その日の予定。縦向きでは下から出るガラスの画面、iPhone Duo を開いた横向きでは右側の列に出す。
+// その日の予定。縦向きでは下から出るシート(DaySheet.swift)、iPhone Duo を開いた横向きでは右側の列に出す。
 // 一覧 → 予定の詳細 → 編集 と進める。一覧を左右にはらうと、前後の日に替わる。
 
 /// 右側の列に出す形(iPhone Duo を開いた横向き)
@@ -13,7 +13,7 @@ struct DayPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let panel = store.panel ?? last {
-                PanelHeader(day: panel.day, floating: false)
+                PanelHeader(day: panel.day, inSheet: false)
                 PanelBody(panel: panel)
             }
         }
@@ -26,121 +26,13 @@ struct DayPanelView: View {
     }
 }
 
-/// 下から出す形。カレンダーの幅に収め、右端の列のボタンは出したまま使えるようにする。
-/// 高さは中身に合わせる。開いている間に日を替えたときは、伸びることはあっても縮まない(閉じると元に戻る)。
-/// iOS 標準の下から出る画面は幅を変えられないので、自前で作っている
-struct FloatingDayPanel: View {
-    @Environment(CalendarStore.self) private var store
-    /// 使える高さ(カレンダーの列の高さ)
-    let available: CGFloat
-    /// 画面の下の端から、この画面の下の端までの空き
-    let gap: CGFloat
-
-    @State private var last: PanelState? = nil
-    @State private var headerHeight: CGFloat = 66
-    /// 開いてから出した一覧のうち、いちばん高いもの
-    @State private var listHeight: CGFloat? = nil
-    @State private var detailHeight: CGFloat? = nil
-    /// 見出しを上に引いて、高く広げているか
-    @State private var expanded = false
-    @State private var drag: CGFloat = 0
-
-    private var footer: CGFloat {
-        store.hasRail ? 0 : 64
-    }
-
-    /// 大きさを測り終えるまでの、件数からの見積もり
-    private func estimate(_ day: Date) -> CGFloat {
-        let count = store.eventsOn(day).count
-        return count == 0 ? 70 : CGFloat(count) * CGFloat(store.settings.sheet) * 2.8 + 12
-    }
-
-    /// 中身を全部出すのに要る高さ
-    private func wanted(_ panel: PanelState) -> CGFloat {
-        if panel.eventKey != nil {
-            return headerHeight + (detailHeight ?? available)
-        }
-        return headerHeight + (listHeight ?? estimate(panel.day)) + footer
-    }
-
-    private func height(_ panel: PanelState) -> CGFloat {
-        let limit = available * (panel.eventKey != nil || expanded ? 0.74 : 0.5)
-        return max(130, min(wanted(panel), limit))
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        if let panel = store.panel ?? last {
-            let base = height(panel)
-            let fits = wanted(panel) <= base + 1
-            VStack(spacing: 0) {
-                PanelHeader(day: panel.day, floating: true)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { headerHeight = $0 })
-                    .contentShape(Rectangle())
-                    .gesture(pull(fits: fits))
-                PanelBody(
-                    panel: panel,
-                    canPull: fits,
-                    onListHeight: { listHeight = max(listHeight ?? 0, $0) },
-                    onDetailHeight: { detailHeight = $0 })
-            }
-            .frame(maxWidth: .infinity, alignment: .top)
-            // 上に引いている間は少しだけ伸びてついてくる
-            .frame(height: base + max(0, -drag) * (fits ? 0.15 : 1), alignment: .top)
-            .background(store.plainTheme.bg.su.opacity(0.55), in: shape)
-            .clipShape(shape)
-            .glassEffect(.regular, in: shape)
-            .contentShape(shape)
-            // 空いた所に触れても、うしろのカレンダーには伝えない
-            .onTapGesture {}
-            .offset(y: max(0, drag))
-            .animation(.snappy(duration: 0.3), value: base)
-            .onChange(of: store.panel, initial: true) { _, new in
-                if let value = new {
-                    last = value
-                }
-            }
-            .onChange(of: base, initial: true) { _, new in
-                store.setPanelCover(new + gap)
-            }
-            .onChange(of: gap) { _, new in
-                store.setPanelCover(base + new)
-            }
-        }
-    }
-
-    /// 見出しを下へ引くと閉じ、上へ引くと広がる
-    private func pull(fits: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .onChanged { value in
-                drag = value.translation.height
-            }
-            .onEnded { value in
-                let moved = value.translation.height
-                let thrown = value.predictedEndTranslation.height
-                withAnimation(.snappy(duration: 0.3)) {
-                    drag = 0
-                    if moved > 70 || thrown > 180 {
-                        if expanded {
-                            expanded = false
-                        } else {
-                            store.closePanel()
-                        }
-                    } else if moved < -40 && !fits {
-                        expanded = true
-                    }
-                }
-            }
-    }
-}
-
 /// 日付・曜日・「今日」の印と、閉じるボタン。
 /// 日を替えても字の位置が動かないよう、月も日も 2 桁ぶんの場所をいつも取っておく。数字が回る動きはつけない
 struct PanelHeader: View {
     @Environment(CalendarStore.self) private var store
     let day: Date
-    /// 下から出す形か(上につまみを出す)
-    let floating: Bool
+    /// 下から出るシートの中か(上のつまみのぶん、間をあける)
+    let inSheet: Bool
 
     private func digits(_ n: Int) -> some View {
         Text(verbatim: "00")
@@ -168,6 +60,7 @@ struct PanelHeader: View {
                 .fixedSize()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(p.m)月\(p.d)日")
+                .accessibilityIdentifier("dayPanelTitle")
                 Text(weekday)
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
@@ -196,18 +89,11 @@ struct PanelHeader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("閉じる")
+            .accessibilityIdentifier("dayPanelClose")
         }
         .padding(.horizontal, 18)
-        .padding(.top, floating ? 20 : 12)
+        .padding(.top, inSheet ? 24 : 12)
         .padding(.bottom, 8)
-        .overlay(alignment: .top) {
-            if floating {
-                Capsule()
-                    .fill(Color.primary.opacity(0.22))
-                    .frame(width: 36, height: 5)
-                    .padding(.top, 7)
-            }
-        }
     }
 }
 
@@ -215,8 +101,6 @@ struct PanelHeader: View {
 struct PanelBody: View {
     @Environment(CalendarStore.self) private var store
     let panel: PanelState
-    /// 中身が全部見えているか(見えていれば、中身を下へはらっても閉じる)
-    var canPull: Bool = false
     var onListHeight: (CGFloat) -> Void = { _ in }
     var onDetailHeight: (CGFloat) -> Void = { _ in }
 
@@ -233,7 +117,7 @@ struct PanelBody: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                DayListView(day: panel.day, canPull: canPull, onHeight: onListHeight)
+                DayListView(day: panel.day, onHeight: onListHeight)
                     .id(panel.day)
                     .transition(.opacity)
             }
@@ -247,7 +131,6 @@ struct PanelBody: View {
 struct DayListView: View {
     @Environment(CalendarStore.self) private var store
     let day: Date
-    var canPull: Bool = false
     var onHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
@@ -302,8 +185,6 @@ struct DayListView: View {
                 let dy = value.translation.height
                 if abs(dx) > 60 && abs(dx) > abs(dy) * 1.5 {
                     store.stepDay(dx < 0 ? 1 : -1)
-                } else if canPull && dy > 70 && dy > abs(dx) * 1.5 {
-                    store.closePanel()
                 }
             })
     }
