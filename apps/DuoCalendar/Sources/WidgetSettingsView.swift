@@ -374,12 +374,7 @@ struct WidgetPrefsEditor: View {
     }
 
     private var backgroundNote: String {
-        var text = "色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
-        if kind == nil {
-            text += "週の時間割は、予定がもともと色の箱なので敷きません。"
-        } else if !applies(.plate) && current.background != WidgetPrefs.standard {
-            text += "このウィジェットは、予定がもともと色の箱なので敷きません。"
-        }
+        let text = "色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
         return text
     }
 
@@ -537,7 +532,7 @@ struct WidgetPrefsEditor: View {
             Text("文字の大きさ")
         } footer: {
             if kind == nil {
-                Text("どのウィジェットにも効きます。「自動」は、予定が全部入るいちばん大きい文字にします(週の時間割と「2週間と今日」は、予定の箱の高さが時刻で決まるので「標準」で出ます)。「数字で指定」は予定名の大きさで、ウィジェットごとに使える範囲に収めます。")
+                Text("どのウィジェットにも効きます。「自動」は、予定が全部入るいちばん大きい文字にします(「2週間と今日」は、予定の箱の高さが時刻で決まるので「標準」で出ます)。「数字で指定」は予定名の大きさで、ウィジェットごとに使える範囲に収めます。")
             } else if !applies(.autoSize) {
                 Text("このウィジェットは、予定の箱の高さが時刻で決まるので、「自動」は「標準」で出ます。")
             } else {
@@ -582,7 +577,7 @@ struct WidgetPrefsEditor: View {
     private var timeNote: String {
         var text = "「おまかせ」は、ウィジェットごとの標準の出し方です(今日の予定は時刻あり、カレンダーは出さない)。"
         if kind == nil {
-            text += "時間割の形のウィジェットは、いつも時刻の位置に並べるので変わりません。時間帯は、時刻の軸があるウィジェット(今日の予定・今日と今月の帯、週の時間割、2週間と今日)に効きます。"
+            text += "「今日の時間割」は、いつも時刻の欄に出すので変わりません。時間帯は、時刻の軸があるウィジェット(今日の予定・今日と今月の帯、2週間と今日)に効きます。"
         } else if !applies(.time) || !applies(.hours) {
             text += unusedNote
         }
@@ -675,23 +670,33 @@ struct WidgetPrefsEditor: View {
     @ViewBuilder
     private var tableSection: some View {
         Section {
+            if applies(.titleWrap) {
+                Toggle("長い予定名を折り返して全部出す", isOn: bind(\.titleWrap))
+            } else {
+                WidgetUnusedRow(title: "長い予定名を折り返して全部出す")
+            }
+        } header: {
+            Text("今日の時間割")
+        } footer: {
+            if applies(.titleWrap) {
+                Text("オンにすると、余白がある間だけ、1行に入りきらない予定名を折り返します。オフのときは1行で出します。")
+            } else {
+                Text(unusedNote)
+            }
+        }
+        Section {
             if applies(.weekRange) {
                 Picker("表示する7日間", selection: bind(\.weekRange)) {
-                    Text("おまかせ").tag("auto")
-                    Text("今週").tag("week")
                     Text("今日から7日間").tag("today")
+                    Text("今週").tag("week")
                 }
             } else {
                 WidgetUnusedRow(title: "表示する7日間")
             }
         } header: {
-            Text("週の時間割・週カレンダー")
+            Text("週カレンダー")
         } footer: {
-            if applies(.weekRange) {
-                Text("「おまかせ」は、週の時間割が今週、週カレンダーが今日から7日間です。")
-            } else {
-                Text(unusedNote)
-            }
+            unusedFooter(applies(.weekRange))
         }
         Section {
             if applies(.ahead) {
