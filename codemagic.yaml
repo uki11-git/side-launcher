@@ -52,9 +52,21 @@ workflows:
     environment:
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        # 本体と、その下の ClipBoard(キーボード)・ClipboardReader(通知)の分もまとめて取得される
-        bundle_identifier: com.uki11.clip
+        # Codemagic の Code signing identities に登録した名前で指定する
+        # (本体、キーボード、通知の3つ分のプロファイルと、配布用の証明書)
+        provisioning_profiles:
+          - myclip
+          - myclip_keyboard
+          - myclip_reader
+        certificates:
+          - dist
+    triggering:
+      # 「clip-tf-」で始まるタグを付けたときだけ動く(ふだんの変更では動かない)
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "clip-tf-*"
+          include: true
     scripts:
       - name: Show Xcode version
         script: xcodebuild -version
