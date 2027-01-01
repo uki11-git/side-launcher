@@ -273,3 +273,77 @@ workflows:
     artifacts:
       - apps/DuoCalendar/shots.zip
       - apps/DuoCalendar/sim.log
+
+  # MyClip をシミュレーターの iPhone Duo で開いて確かめる。枝 claude/clip-sim への push でだけ動く(TestFlight には送らない)
+  clip-look:
+    name: "MyClip simulator check"
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: "claude/clip-sim"
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Prepare
+        script: |
+          git submodule update --init --recursive
+          which xcodegen || brew install xcodegen
+      - name: Boot iPhone Duo
+        script: |
+          UDID=$(xcrun simctl list devices available | grep "iPhone Duo" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
+          if [ -z "$UDID" ]; then
+            RT=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-27-[0-9]+' | tail -1)
+            UDID=$(xcrun simctl create ci-duo "iPhone Duo" "$RT")
+          fi
+          echo "UDID=$UDID" >> $CM_ENV
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build Clip for simulator
+        script: |
+          set -o pipefail
+          cd apps/Clip
+          xcodebuild -project Clip.xcodeproj -scheme Clip -configuration Debug -destination "id=$UDID" -derivedDataPath sim IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee sim.log | grep -E "error:|BUILD"
+          xcrun simctl install "$UDID" sim/Build/Products/Debug-iphonesimulator/Clip.app
+          xcrun simctl privacy "$UDID" grant location-always com.uki11.clip || true
+      - name: Run checks
+        script: |
+          cd apps/Clip/UICheck
+          xcodegen generate
+          xcodebuild test -project UICheck.xcodeproj -scheme UICheck -destination "id=$UDID" -resultBundlePath r.xcresult CODE_SIGN_IDENTITY=- > test.log 2>&1 || true
+          grep -E "error:|FRAME|passed|failed" test.log || true
+      - name: Push screenshots
+        ignore_failure: true
+        script: |
+          mkdir -p /tmp/out
+          xcrun xcresulttool export attachments --path apps/Clip/UICheck/r.xcresult --output-path /tmp/out || true
+          grep -E "error:|FRAME|passed|failed" apps/Clip/UICheck/test.log > /tmp/out/result.txt || true
+          url=$(git remote get-url origin)
+          cd /tmp/out && git init -q -b shots && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm shots
+          git push -q -f "$url" shots:claude/clip-shots
+      - name: Mark tests ran
+        ignore_failure: true
+        script: grep -qE "Executed 1 test" apps/Clip/UICheck/test.log
+      - name: Mark list shows
+        ignore_failure: true
+        script: '! grep -q "見本の履歴が出ない" apps/Clip/UICheck/test.log'
+      - name: Mark 7 or more rows visible
+        ignore_failure: true
+        script: '! grep -q "行が7件見えない" apps/Clip/UICheck/test.log'
+      - name: Mark select mode
+        ignore_failure: true
+        script: '! grep -q "選択モードに入らない" apps/Clip/UICheck/test.log'
+      - name: Mark clock tap ends select mode
+        ignore_failure: true
+        script: '! grep -q "押しても選択モードのまま" apps/Clip/UICheck/test.log'
+      - name: Mark delete works
+        ignore_failure: true
+        script: '! grep -qE "削除の確認が出ない|削除されない" apps/Clip/UICheck/test.log'
+    artifacts:
+      - apps/Clip/UICheck/r.xcresult
+      - apps/Clip/UICheck/test.log

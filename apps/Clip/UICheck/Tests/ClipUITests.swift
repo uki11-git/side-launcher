@@ -11,6 +11,7 @@ import XCTest
         app.launch()
         XCTAssertTrue(app.staticTexts["最後の1件"].waitForExistence(timeout: 30), "見本の履歴が出ない")
         sleep(2); shot("1-list")
+        XCTAssertGreaterThanOrEqual(app.cells.allElementsBoundByIndex.filter { $0.isHittable }.count, 7, "行が7件見えない")
         app.buttons["選択"].firstMatch.tap(); sleep(1)
         XCTAssertTrue(app.buttons["完了"].exists, "選択モードに入らない")
         shot("2-selecting")
