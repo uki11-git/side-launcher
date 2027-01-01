@@ -10,6 +10,10 @@ targets:
     platform: iOS
     sources:
       - Sources
+      # ウィジェットの描き方。設定画面に出す見本で、ホーム画面と同じものを使う(ウィジェットの定義そのものは入れない)
+      - path: Widgets
+        excludes:
+          - WidgetsBundle.swift
     scheme: {}
     dependencies:
       # ホーム画面のウィジェット。アプリの中に入れて配る

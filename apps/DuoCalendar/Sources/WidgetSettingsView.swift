@@ -331,6 +331,10 @@ struct WidgetPrefsEditor: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // 上に、ウィジェットの実際の見え方を固定して出す(設定の一覧だけが、その下で動く)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            WidgetPreviewBar(kind: kind, version: photoVersion)
+        }
     }
 
     // MARK: 一括設定を使うか
