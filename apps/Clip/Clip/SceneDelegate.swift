@@ -53,6 +53,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
             return
         }
         
+        // 自分用の追加: 前に確かめたコピーのままなら、読まない(読むたびに「○○からペースト」と出るため)
+        guard DatabaseManager.shared.hasUncheckedPasteboard else { return }
+        
         DatabaseManager.shared.savePasteboard { (result) in
             do
             {

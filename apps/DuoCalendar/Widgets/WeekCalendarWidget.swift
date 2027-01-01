@@ -213,7 +213,7 @@ final class WeekCalendarBuilder {
             sunday: WColor("#d2333a", "#f0565b"),
             saturday: WColor("#2f5bd0", "#7191f0"),
             soft: WColor("#6e6e73", "#98989d"))
-        look.ground = WColor("#ffffff", "#242426")
+        look.ground = WColor("#ffffff", WK.DARK_BG_LARGE)
         look.line = WColor("#e3e3e8", "#48484a")
         return look
     }
@@ -515,7 +515,7 @@ final class WeekCalendarBuilder {
         if isToday {
             color = look.onAccent
         } else if first {
-            color = look.styled ? (look.onInk ?? look.onAccent) : (look.ground ?? WColor("#ffffff", "#242426"))
+            color = look.styled ? (look.onInk ?? look.onAccent) : (look.ground ?? WColor("#ffffff", WK.DARK_BG_LARGE))
         } else if wd == 0 || holiday {
             color = look.sunday
         } else if wd == 6 {
@@ -577,7 +577,7 @@ final class WeekCalendarBuilder {
             w.backgroundGradient = [top, bottom]
             w.backgroundColor = top
         } else {
-            w.backgroundColor = look.ground ?? WColor("#ffffff", "#242426")
+            w.backgroundColor = look.ground ?? WColor("#ffffff", WK.DARK_BG_LARGE)
         }
         // 押すと、アプリを週の表示で開く
         w.url = env.appURL(view: "week")

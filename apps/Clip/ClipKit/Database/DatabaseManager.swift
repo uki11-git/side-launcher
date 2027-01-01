@@ -213,26 +213,58 @@ public class DatabaseManager
     }
 }
 
+// 自分用の追加: 同じコピーを何度も読まないための記録。
+// ほかのアプリでコピーしたものの中身を読むと、iOS が「○○からペースト」の表示を出す。
+// 中身を読まなくても分かる「変わった回数」(changeCount)を覚えておき、変わっていないときは読まない。
+public extension DatabaseManager
+{
+    private static let checkedChangeCountKey = "checkedPasteboardChangeCount"
+    
+    /// まだ確かめていないコピーがあるか
+    var hasUncheckedPasteboard: Bool {
+        return UserDefaults.shared.object(forKey: DatabaseManager.checkedChangeCountKey) as? Int != UIPasteboard.general.changeCount
+    }
+    
+    func markPasteboardAsChecked(changeCount: Int)
+    {
+        UserDefaults.shared.set(changeCount, forKey: DatabaseManager.checkedChangeCountKey)
+    }
+}
+
 public extension DatabaseManager
 {
     func savePasteboard(completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
+        let changeCount = UIPasteboard.general.changeCount
+        let finish: (Result<Void, Error>) -> Void = { (result) in
+            switch result
+            {
+            case .success, .failure(PasteboardError.duplicateItem), .failure(PasteboardError.unsupportedItem):
+                self.markPasteboardAsChecked(changeCount: changeCount)
+            case .failure: break // 読めなかったときは、次の機会にもう一度試す
+            }
+            completionHandler(result)
+        }
+        
         do
         {
             guard !UIPasteboard.general.hasColors else {
                 throw PasteboardError.unsupportedItem // Accessing UIPasteboard.items causes crash as of iOS 12.3 if it contains a UIColor.
             }
             
+            // 自分用の追加: このアプリからコピーしたものは、中身を読まずに見分ける
+            guard !UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping]) else { throw PasteboardError.duplicateItem }
+            
             print("Did update pasteboard!")
             
             guard let itemProvider = UIPasteboard.general.itemProviders.first else { throw PasteboardError.noItem }
             guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
-            self.save(itemProvider: itemProvider, completionHandler: completionHandler)
+            self.save(itemProvider: itemProvider, completionHandler: finish)
         }
         catch
         {
-            completionHandler(.failure(error))
+            finish(.failure(error))
         }
     }
     

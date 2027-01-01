@@ -352,6 +352,12 @@ struct WidgetPrefsEditor: View {
                 }
                 Text("写真").tag(WidgetPrefs.photo)
             }
+            if background == WidgetPrefs.standard {
+                Picker("ダークモードの色", selection: bind(\.darkBlack)) {
+                    Text("グレー").tag(false)
+                    Text("真っ黒").tag(true)
+                }
+            }
             if background == WidgetPrefs.photo {
                 photoRows
             }
@@ -374,7 +380,7 @@ struct WidgetPrefsEditor: View {
     }
 
     private var backgroundNote: String {
-        let text = "色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
+        let text = "「ダークモードの色」は、標準の背景のときに選べます。色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
         return text
     }
 
