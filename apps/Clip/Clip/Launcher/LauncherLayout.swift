@@ -7,8 +7,8 @@ struct LauncherLayout: Equatable {
     var size: CGSize = .zero
     var insets: UIEdgeInsets = .zero
 
-    /// ボタンの列の、もともとの高さ
-    private static let columnHeight: CGFloat = 440
+    /// 一番長い列(丸7個)の高さ
+    private static let columnHeight: CGFloat = 404
 
     /// 時計や電池が並ぶ列があるか(iPhone Duo の閉じた状態と、開いた横向き)
     var hasRail: Bool { max(insets.left, insets.right) >= 60 }
@@ -23,20 +23,20 @@ struct LauncherLayout: Equatable {
         return trailing ? size.width - 48 : 48
     }
 
-    /// 閉じた状態の縦持ちか
-    private var isClosed: Bool { size.height > 660 && size.width < 600 }
+    /// 時計と電池が列の上にあり、その下にも十分な高さがあるか(閉じた状態と、開いた横向き)
+    private var isTall: Bool { size.height > 600 }
 
     /// 時計や電池の表示のすぐ下。
-    /// 閉じた状態では、画面収録などの印が上に出ると、時計と電池が下へずれる(電池の下端が約 208)。その分も空けておく
+    /// 画面収録などの印が上に出ると、時計と電池が下へずれる(電池の下端が約 208)。その分も空けておく
     var top: CGFloat {
         guard hasRail else { return max(insets.top, 20) + 8 }
-        return isClosed ? 212 : 128
+        return isTall ? 212 : 128
     }
 
     /// ダイヤルの輪の上端。触れている間だけ出るので、ふだんの電池の位置に合わせる
     var dialTop: CGFloat {
         guard hasRail, trailing else { return top + 24 }
-        return isClosed ? 164 : 116
+        return isTall ? 164 : 116
     }
 
     /// 時計や電池の列の中では、iOS 標準のボタンと同じく、画面の下から 24 まで使う
@@ -45,43 +45,50 @@ struct LauncherLayout: Equatable {
     /// 縦が足りない向きでは、全体を同じ割合で縮める
     var scale: CGFloat { min(1, max(0.5, (bottom - top) / Self.columnHeight)) }
 
-    /// 列の上端。親指が届くように、下へ寄せる
-    private var origin: CGFloat { bottom - Self.columnHeight * scale }
+    /// 列の上下の中心。時計と電池が列の上にあるときは、その下の空きの中央。ないときは、画面の中央
+    var centerY: CGFloat { hasRail ? (top + bottom) / 2 : size.height / 2 }
 
     private func square(centerY: CGFloat, side: CGFloat) -> CGRect {
         CGRect(x: midX - side / 2, y: centerY - side / 2, width: side, height: side)
     }
 
-    // MARK: Clip の選択と設定
+    // MARK: 一覧の右上のボタン
 
-    /// 上に並ぶ丸(0: 選択、1: 設定)
-    func control(_ index: Int, design: LauncherDesign, count: Int) -> CGRect {
-        var y = origin + (22 + 52 * CGFloat(index)) * scale
-        if design == .dial {
-            // ダイヤルのボタンに重ならないように、その上に置く
-            let limit = dial(count: count).center.y - (86 + 52 * CGFloat(1 - index)) * scale
-            y = min(y, limit)
-        }
-        return square(centerY: y, side: 44 * scale)
+    /// 一覧の右端
+    private var listRight: CGFloat {
+        guard hasRail else { return size.width - insets.right - extraRightInset - 20 }
+        return trailing ? size.width - insets.right : size.width - 20
+    }
+
+    /// 見出し「MyClip」の上下の中心。実機のスクリーンショットから測った(閉じた状態は 48、開いた縦向きは 82 + 25)
+    private var headerY: CGFloat { hasRail ? 48 : max(48, insets.top + 25) }
+
+    /// 右から数えた丸(0: 設定か完了、1: 選択かごみ箱)
+    func header(_ index: Int) -> CGRect {
+        CGRect(x: listRight - 44 - 52 * CGFloat(index), y: headerY - 22, width: 44, height: 44)
+    }
+
+    /// 選択中だけ出す「すべて選択」
+    var selectAll: CGRect {
+        CGRect(x: header(1).minX - 8 - 108, y: headerY - 22, width: 108, height: 44)
     }
 
     // MARK: なぞると大きくなる列
 
-    /// 0 は「…」、1 からがアプリ
-    func circle(_ index: Int) -> CGRect {
-        square(centerY: origin + (22 + 56 * CGFloat(index)) * scale, side: 44 * scale)
+    func circle(_ index: Int, count: Int) -> CGRect {
+        square(centerY: centerY + 60 * (CGFloat(index) - CGFloat(count - 1) / 2) * scale, side: 44 * scale)
     }
 
     // MARK: カプセル
 
     func capsule(rows: Int) -> CGRect {
-        let height = (46 * CGFloat(rows) + 8) * scale
-        return CGRect(x: midX - 24 * scale, y: bottom - height, width: 48 * scale, height: height)
+        let height = (50 * CGFloat(rows) + 8) * scale
+        return CGRect(x: midX - 24 * scale, y: centerY - height / 2, width: 48 * scale, height: height)
     }
 
     func capsuleCell(_ index: Int, rows: Int) -> CGRect {
         let frame = capsule(rows: rows)
-        return CGRect(x: frame.minX, y: frame.minY + (4 + 46 * CGFloat(index)) * scale, width: frame.width, height: 46 * scale)
+        return CGRect(x: frame.minX, y: frame.minY + (4 + 50 * CGFloat(index)) * scale, width: frame.width, height: 50 * scale)
     }
 
     // MARK: 引き出し
@@ -92,7 +99,9 @@ struct LauncherLayout: Equatable {
         let width = min(262, (trailing ? column.minX : size.width - column.maxX) - 30)
         let height = rows * 86 * scale + 22
         let x = trailing ? column.minX - 14 - width : column.maxX + 14
-        return CGRect(x: x, y: bottom - height, width: width, height: height)
+        // 列と同じ高さを中心に。画面からはみ出すときだけ、ずらす
+        let y = max(insets.top + 8, min(size.height - 16 - height, centerY - height / 2))
+        return CGRect(x: x, y: y, width: width, height: height)
     }
 
     func drawerCell(_ index: Int, count: Int, rows: Int) -> CGRect {
@@ -106,28 +115,31 @@ struct LauncherLayout: Equatable {
     func dial(count: Int) -> DialShape { DialShape(layout: self, count: count) }
 
     func dialButton(count: Int) -> CGRect {
-        square(centerY: dial(count: count).center.y, side: 68 * scale)
+        square(centerY: centerY, side: 68 * scale)
     }
 
     // MARK: 触れる範囲
 
-    /// 何も開いていないときに、列のボタンとして受け取る範囲。ここ以外は Clip の一覧に渡す
-    func touchAreas(design: LauncherDesign, count: Int) -> [CGRect] {
-        var areas: [CGRect] = []
+    /// 何も開いていないときに、ボタンとして受け取る範囲。ここ以外は Clip の一覧に渡す
+    func touchAreas(design: LauncherDesign, count: Int, selecting: Bool) -> [CGRect] {
+        // 右上のボタンは、下の一覧を押したいときの邪魔にならないように、広げすぎない
+        var areas = [header(0), header(1)].map { $0.insetBy(dx: -4, dy: -4) }
+        if selecting {
+            areas.append(selectAll.insetBy(dx: -4, dy: -4))
+            return areas
+        }
+        guard count > 0 else { return areas }
         switch design {
         case .magnify:
-            areas = (0...count).map { circle($0) }
+            areas += (0..<count).map { circle($0, count: count).insetBy(dx: -8, dy: -8) }
         case .capsule:
-            areas = [control(0, design: design, count: count), control(1, design: design, count: count)]
-            if count > 0 { areas.append(capsule(rows: count)) }
+            areas.append(capsule(rows: count).insetBy(dx: -8, dy: -7))
         case .drawer:
-            areas = [control(0, design: design, count: count), control(1, design: design, count: count)]
-            if count > 0 { areas.append(capsule(rows: Self.drawerRows(count: count))) }
+            areas.append(capsule(rows: Self.drawerRows(count: count)).insetBy(dx: -8, dy: -7))
         case .dial:
-            areas = [control(0, design: design, count: count), control(1, design: design, count: count)]
-            if count > 0 { areas.append(dialButton(count: count)) }
+            areas.append(dialButton(count: count).insetBy(dx: -8, dy: -7))
         }
-        return areas.map { $0.insetBy(dx: -8, dy: -7) }
+        return areas
     }
 
     /// 引き出しのデザインで、列に出す行の数(アプリと、引き出しのボタン)
@@ -152,7 +164,7 @@ struct DialShape: Equatable {
         let size = layout.size
         let top = layout.dialTop
         radius = max(60, min(250, size.width * 0.5, (size.height - top - 16) / 2))
-        center = CGPoint(x: size.width, y: min(size.height - 16 - radius, max(top + radius, size.height * 0.55)))
+        center = CGPoint(x: size.width, y: min(size.height - 16 - radius, max(top + radius, layout.centerY)))
         let few = count < 6
         step = (few ? 31.0 : count == 6 ? 28.0 : 25.0) * .pi / 180
         iconRadius = radius * (few ? 0.72 : count == 6 ? 0.75 : 0.78)

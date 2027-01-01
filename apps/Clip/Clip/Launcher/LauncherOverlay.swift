@@ -5,31 +5,44 @@ import ClipKit
 /// 列の今の状態。画面ごとに1つ
 final class LauncherState: ObservableObject {
     @Published var layout = LauncherLayout()
-    /// Clip で履歴を選んでいる間は、列を隠す(iOS 標準の「完了」などのボタンが同じ場所に出るため)
+    /// Clip で履歴を選んでいる間は、列を隠し、右上のボタンを選択用のものに替える
     @Published var isSelecting = false
+    @Published var selectedCount = 0
     /// ダイヤルか引き出しが開いているか
     @Published var isOpen = false
     @Published var showSettings = false
 }
 
-/// Clip の一覧の上に重ねる、右端の列
+/// 一覧の右上のボタンから、Clip に頼むこと
+struct ClipActions {
+    let startSelecting: () -> Void
+    let finishSelecting: () -> Void
+    let selectAll: () -> Void
+    let deleteSelected: () -> Void
+}
+
+/// Clip の一覧の上に重ねる、右上のボタンと右端の列
 @available(iOS 26.0, *)
 struct LauncherOverlay: View {
     static let space = "launcher"
 
     @ObservedObject var store: LauncherStore
     @ObservedObject var state: LauncherState
-    /// Clip の「選択」を始める
-    let startSelecting: () -> Void
+    let actions: ClipActions
 
     @State private var failedTitle: String?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            if !state.isSelecting, state.layout.size.width > 0 {
-                ZStack(alignment: .topLeading) { design }
-                    .id(store.design)
+            if state.layout.size.width > 0 {
+                if state.isSelecting {
+                    selectionHeader(state.layout)
+                } else {
+                    header(state.layout)
+                    ZStack(alignment: .topLeading) { design }
+                        .id(store.design)
+                }
             }
         }
         .coordinateSpace(.named(Self.space))
@@ -52,54 +65,58 @@ struct LauncherOverlay: View {
         let items = store.shown
         switch store.design {
         case .capsule:
-            controls(layout, count: items.count)
             CapsuleDesign(layout: layout, items: items, theme: store.theme, open: open)
         case .magnify:
             MagnifyDesign(layout: layout, items: items, theme: store.theme, open: open)
-            moreMenu(layout)
         case .dial:
-            controls(layout, count: items.count)
             if !items.isEmpty {
                 DialLauncher(layout: layout, items: items, theme: store.theme, slide: store.dialSlide,
                              openOnLift: store.dialOpensOnLift, isOpen: $state.isOpen, open: open)
                     .id(items.count)
             }
         case .drawer:
-            controls(layout, count: items.count)
             DrawerDesign(layout: layout, items: items, theme: store.theme, isOpen: $state.isOpen, open: open)
         }
     }
 
-    // MARK: Clip の選択と設定
+    // MARK: 一覧の右上のボタン
 
-    private func controls(_ layout: LauncherLayout, count: Int) -> some View {
+    private func header(_ layout: LauncherLayout) -> some View {
         ZStack(alignment: .topLeading) {
-            control("checkmark.circle", label: "選択", rect: layout.control(0, design: store.design, count: count), action: startSelecting)
-            control("gearshape", label: "設定", rect: layout.control(1, design: store.design, count: count)) { state.showSettings = true }
+            headerButton("checkmark.circle", label: "選択", rect: layout.header(1), action: actions.startSelecting)
+            headerButton("gearshape", label: "設定", rect: layout.header(0)) { state.showSettings = true }
         }
     }
 
-    private func control(_ symbol: String, label: String, rect: CGRect, action: @escaping () -> Void) -> some View {
+    private func selectionHeader(_ layout: LauncherLayout) -> some View {
+        let all = layout.selectAll
+        return ZStack(alignment: .topLeading) {
+            Button(action: actions.selectAll) {
+                Text("すべて選択")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(store.theme.ink)
+                    .frame(width: all.width, height: all.height)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .position(x: all.midX, y: all.midY)
+            headerButton("trash", label: "選んだものを削除", rect: layout.header(1), color: .red, action: actions.deleteSelected)
+                .disabled(state.selectedCount == 0)
+                .opacity(state.selectedCount == 0 ? 0.45 : 1)
+            headerButton("checkmark", label: "完了", rect: layout.header(0), color: store.theme.onStrong,
+                         glass: Glass.regular.tint(store.theme.strong).interactive(), action: actions.finishSelecting)
+        }
+    }
+
+    private func headerButton(_ symbol: String, label: String, rect: CGRect, color: Color? = nil,
+                              glass: Glass = Glass.regular.interactive(), action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            CircleSymbol(symbol: symbol, side: rect.width, color: store.theme.ink)
+            CircleSymbol(symbol: symbol, side: rect.width, color: color ?? store.theme.ink)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffect(glass, in: .circle)
         .accessibilityLabel(label)
-        .position(x: rect.midX, y: rect.midY)
-    }
-
-    private func moreMenu(_ layout: LauncherLayout) -> some View {
-        let rect = layout.circle(0)
-        return Menu {
-            Button("選択", systemImage: "checkmark.circle", action: startSelecting)
-            Button("設定", systemImage: "gearshape") { state.showSettings = true }
-        } label: {
-            CircleSymbol(symbol: "ellipsis", side: rect.width, color: store.theme.ink)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Clipの選択と設定")
         .position(x: rect.midX, y: rect.midY)
     }
 
@@ -315,11 +332,11 @@ struct MagnifyDesign: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                let rect = layout.circle(index + 1)
+                let rect = layout.circle(index, count: items.count)
                 let far = hotIndex.map { abs($0 - index) } ?? 9
                 CircleSymbol(symbol: item.symbol, side: rect.width, color: far == 0 ? theme.onStrong : theme.ink)
                     .glassEffect(far == 0 ? Glass.regular.tint(theme.strong) : Glass.regular, in: .circle)
-                    .scaleEffect(far == 0 ? 1.45 : far == 1 ? 1.08 : 1)
+                    .scaleEffect(far == 0 ? 1.5 : far == 1 ? 1.14 : 1)
                     .offset(x: inward * layout.scale * (far == 0 ? 30 : far == 1 ? 9 : 0))
                     .animation(.snappy(duration: 0.16), value: far)
                     .launcherButton(item.title) { open(item) }
@@ -327,7 +344,7 @@ struct MagnifyDesign: View {
                     .zIndex(far == 0 ? 2 : far == 1 ? 1 : 0)
             }
             if let hotIndex {
-                chip(items[hotIndex].title, rect: layout.circle(hotIndex + 1))
+                chip(items[hotIndex].title, rect: layout.circle(hotIndex, count: items.count))
                     .zIndex(3)
             }
             TouchField(targets: targets, areas: touchAreas, hot: $hot, ended: { chosen in
@@ -348,11 +365,11 @@ struct MagnifyDesign: View {
     }
 
     private var targets: [LauncherTarget] {
-        items.enumerated().map { LauncherTarget(id: .app($0.element.id), rect: layout.circle($0.offset + 1)) }
+        items.enumerated().map { LauncherTarget(id: .app($0.element.id), rect: layout.circle($0.offset, count: items.count)) }
     }
 
     private var touchAreas: [CGRect] {
-        items.indices.map { layout.circle($0 + 1).insetBy(dx: -8, dy: -8 * layout.scale) }
+        items.indices.map { layout.circle($0, count: items.count).insetBy(dx: -8, dy: -8 * layout.scale) }
     }
 }
 
@@ -386,7 +403,7 @@ struct DrawerDesign: View {
                         .allowsHitTesting(false)
                         .transition(.opacity)
                     panel
-                        .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
+                        .transition(.scale(scale: 0.85, anchor: .trailing).combined(with: .opacity))
                 }
                 Color.clear
                     .frame(width: frame.width, height: frame.height)

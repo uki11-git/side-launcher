@@ -39,12 +39,12 @@ class HistoryViewController: UITableViewController
     private lazy var selectAllButtonItem = UIBarButtonItem(title: "すべて選択", style: .plain, target: self, action: #selector(HistoryViewController.selectAllItems))
     
     // 自分用の追加: 右端の列(ランチャー)と組み合わせるときの状態。LauncherContainerViewController が設定する
-    /// true なら、選択と設定のボタンは列のほうに出すので、ここでは出さない
+    /// true なら、選択・設定・完了などのボタンは重ねた画面のほうで出すので、ここでは出さない
     var usesLauncher = false {
         didSet { if self.isViewLoaded { self.updateBarButtons() } }
     }
-    /// 選択を始めた・終えたことを知らせる
-    var selectionChanged: ((Bool) -> Void)?
+    /// 選択中かどうかと、選んだ件数が変わったことを知らせる
+    var selectionChanged: ((Bool, Int) -> Void)?
     /// 画面を黒ベースにするか
     var isBlackTheme = false {
         didSet { if self.isViewLoaded, self.isBlackTheme != oldValue { self.applyTheme() } }
@@ -452,11 +452,18 @@ private extension HistoryViewController
         let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: ink]
         navigationBar.tintColor = ink
         
+        // 選択中は、見出し(○件を選択)の右にボタンが3つ並ぶので、文字を小さくして場所を空ける
+        var largeAttributes = attributes
+        if self.usesLauncher, self.tableView.isEditing
+        {
+            largeAttributes[.font] = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        
         let standardAppearance = navigationBar.standardAppearance
         standardAppearance.configureWithOpaqueBackground()
         standardAppearance.backgroundColor = self.isBlackTheme ? .black : .clipLightPink
         standardAppearance.titleTextAttributes = attributes
-        standardAppearance.largeTitleTextAttributes = attributes
+        standardAppearance.largeTitleTextAttributes = largeAttributes
         standardAppearance.shadowImage = nil
         navigationBar.standardAppearance = standardAppearance
         
@@ -464,7 +471,7 @@ private extension HistoryViewController
         {
             scrollEdgeAppearance.configureWithTransparentBackground()
             scrollEdgeAppearance.titleTextAttributes = attributes
-            scrollEdgeAppearance.largeTitleTextAttributes = attributes
+            scrollEdgeAppearance.largeTitleTextAttributes = largeAttributes
             navigationBar.scrollEdgeAppearance = scrollEdgeAppearance
         }
     }
@@ -723,22 +730,24 @@ private extension HistoryViewController
         {
             let count = self.tableView.indexPathsForSelectedRows?.count ?? 0
             self.deleteButtonItem.isEnabled = (count > 0)
-            self.navigationItem.rightBarButtonItems = [self.doneButtonItem, self.deleteButtonItem]
-            self.navigationItem.leftBarButtonItem = self.selectAllButtonItem
+            self.navigationItem.rightBarButtonItems = self.usesLauncher ? [] : [self.doneButtonItem, self.deleteButtonItem]
+            self.navigationItem.leftBarButtonItem = self.usesLauncher ? nil : self.selectAllButtonItem
             self.navigationItem.title = (count > 0) ? "\(count)件を選択" : "選択"
+            self.selectionChanged?(true, count)
         }
         else
         {
             self.navigationItem.rightBarButtonItems = self.usesLauncher ? [] : [self.settingsButtonItem, self.selectButtonItem].compactMap { $0 }
             self.navigationItem.leftBarButtonItem = nil
             self.navigationItem.title = "MyClip"
+            self.selectionChanged?(false, 0)
         }
     }
     
     func setSelecting(_ selecting: Bool)
     {
-        self.selectionChanged?(selecting)
         self.tableView.setEditing(selecting, animated: true)
+        self.applyNavigationBarColors()
         self.cachedHeights.removeAll()
         self.tableView.reloadData()
         self.updateBarButtons()
@@ -803,13 +812,23 @@ private extension HistoryViewController
 
 extension HistoryViewController
 {
-    /// 右端の列の「選択」から呼ぶ
+    /// 右上の「選択」から呼ぶ
     func beginSelecting()
     {
         self.startSelecting()
     }
     
-    /// サイドボタンで呼ばれたとき、選択中なら終える
+    func selectAllFromLauncher()
+    {
+        self.selectAllItems()
+    }
+    
+    func deleteSelectedFromLauncher()
+    {
+        self.deleteSelectedItems()
+    }
+    
+    /// 右上の「完了」と、サイドボタンで呼ばれたときに、選択中なら終える
     func endSelecting()
     {
         guard self.isViewLoaded, self.tableView.isEditing else { return }
