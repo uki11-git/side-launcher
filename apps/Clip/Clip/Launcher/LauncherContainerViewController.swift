@@ -60,6 +60,15 @@ final class LauncherContainerViewController: UIViewController {
             .dropFirst()
             .sink { [weak self] _ in self?.state.isOpen = false }
             .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .launcherDidActivate)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                // サイドボタンで呼ばれたら、設定画面や選択を終えて、すぐ押せる状態に戻す
+                self?.state.isOpen = false
+                self?.state.showSettings = false
+                self?.history.endSelecting()
+            }
+            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in self?.state.isOpen = false }
             .store(in: &cancellables)
