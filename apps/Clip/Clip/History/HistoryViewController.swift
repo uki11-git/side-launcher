@@ -79,7 +79,7 @@ class HistoryViewController: UITableViewController
         #if targetEnvironment(simulator)
         let url = URL(fileURLWithPath: "/tmp/clip-debug.txt")
         let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        try? (old + message + "\n").write(to: url, atomically: true, encoding: .utf8)
+        try? (old + (ProcessInfo.processInfo.environment["CLIP_TAG"] ?? "-") + " " + message + "\n").write(to: url, atomically: true, encoding: .utf8)
         #endif
     }
     
@@ -181,6 +181,14 @@ class HistoryViewController: UITableViewController
         self.tableView.allowsMultipleSelectionDuringEditing = true
         self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
         self.updateBarButtons()
+        
+        StatusBarTap.install()
+        NotificationCenter.default.addObserver(forName: StatusBarTap.notification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            self.debugLog("STATUSBARTAP editing=\(self.tableView.isEditing)")
+            guard self.tableView.isEditing, self.presentedViewController == nil else { return }
+            self.setSelecting(false)
+        }
         
         #if targetEnvironment(simulator)
         self.tableView.accessibilityIdentifier = "history"
@@ -816,13 +824,38 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         self.debugLog("TOUCH x=\(Int(point.x)) y=\(Int(point.y)) inset=\(Int(inset)) w=\(Int(window.bounds.width)) view=\(touch.view.map { String(describing: type(of: $0)) } ?? "nil") \(point.x >= window.bounds.width - inset ? "INCOLUMN" : "")")
         guard inset >= 60, point.x >= window.bounds.width - inset, point.y < window.bounds.height * 0.4 else { return false }
         
-        // 同じ列に並ぶ「完了」やごみ箱のボタンを押したときは、ボタンの動きを優先する
+        // 同じ列に並ぶ「完了」やごみ箱のボタンを押したときは、ボタンの動きを優先する。
+        // (ボタンの入れ物が列全体に広がっていることがあるので、ボタンくらいの大きさのものだけを見る)
         var view = touch.view
         while let current = view
         {
-            if current is UIControl { self.debugLog("CONTROL \(type(of: current))"); return false }
+            if current is UIControl, current.bounds.height <= 80 { self.debugLog("CONTROL \(type(of: current))"); return false }
             view = current.superview
         }
         return true
+    }
+}
+
+// 自分用の追加: 時計や電池を押したことを、iOS の内部の合図から受け取る(非公開の仕組み。無くなっていたら何もしない)
+private enum StatusBarTap
+{
+    static let notification = Notification.Name("com.uki11.clip.statusBarTap")
+    private static var isInstalled = false
+    
+    static func install()
+    {
+        guard !isInstalled else { return }
+        isInstalled = true
+        
+        let selector = NSSelectorFromString("handleTapAction:")
+        guard let method = class_getInstanceMethod(UIStatusBarManager.self, selector) else { return }
+        
+        typealias Function = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        let original = unsafeBitCast(method_getImplementation(method), to: Function.self)
+        let block: @convention(block) (AnyObject, AnyObject?) -> Void = { (manager, action) in
+            NotificationCenter.default.post(name: StatusBarTap.notification, object: nil)
+            original(manager, selector, action)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
     }
 }

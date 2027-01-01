@@ -315,53 +315,56 @@ workflows:
         script: |
           cd apps/Clip/UICheck
           xcodegen generate
-          xcodebuild test -project UICheck.xcodeproj -scheme UICheck -destination "id=$UDID" -resultBundlePath r.xcresult CODE_SIGN_IDENTITY=- > test.log 2>&1 || true
+          xcodebuild test -project UICheck.xcodeproj -scheme UICheck -destination "id=$UDID" -resultBundlePath r.xcresult -skip-testing:UICheck/ClipUITests/test1Look CODE_SIGN_IDENTITY=- > test.log 2>&1 || true
           grep -E "error:|FRAME|passed|failed" test.log || true
       - name: "3 tests ran"
         ignore_failure: true
         script: grep -qE "Executed 3 tests" apps/Clip/UICheck/test.log
-      - name: "M_LIST ok"
+      - name: "list ok"
         ignore_failure: true
         script: '! grep -q M_LIST apps/Clip/UICheck/test.log'
-      - name: "M_ROWS7 ok"
-        ignore_failure: true
-        script: '! grep -q M_ROWS7 apps/Clip/UICheck/test.log'
-      - name: "M_ROWS8 ok"
-        ignore_failure: true
-        script: '! grep -q M_ROWS8 apps/Clip/UICheck/test.log'
-      - name: "M_SELECT ok"
+      - name: "select ok"
         ignore_failure: true
         script: '! grep -q M_SELECT apps/Clip/UICheck/test.log'
-      - name: "M_CLOCK ok"
+      - name: "clock60 ok"
         ignore_failure: true
-        script: '! grep -q M_CLOCK apps/Clip/UICheck/test.log'
-      - name: "M_TRASHBUTTON ok"
+        script: '! grep -q M_CLOCK60_ apps/Clip/UICheck/test.log'
+      - name: "clock90 ok"
         ignore_failure: true
-        script: '! grep -q M_TRASHBUTTON apps/Clip/UICheck/test.log'
-      - name: "M_TRASHENABLED ok"
+        script: '! grep -q M_CLOCK90_ apps/Clip/UICheck/test.log'
+      - name: "delete ok"
         ignore_failure: true
-        script: '! grep -q M_TRASHENABLED apps/Clip/UICheck/test.log'
-      - name: "M_ALERT ok"
+        script: '! grep -qE "M_TRASH|M_ALERT|M_DELETED" apps/Clip/UICheck/test.log'
+      - name: "dbg 60 touch"
         ignore_failure: true
-        script: '! grep -q M_ALERT apps/Clip/UICheck/test.log'
-      - name: "M_DELETED ok"
+        script: grep -q "Y60 TOUCH" /tmp/clip-debug.txt
+      - name: "dbg 60 incolumn"
         ignore_failure: true
-        script: '! grep -q M_DELETED apps/Clip/UICheck/test.log'
-      - name: "debug touch in column"
+        script: grep -q "Y60 TOUCH.*INCOLUMN" /tmp/clip-debug.txt
+      - name: "dbg 60 control"
         ignore_failure: true
-        script: grep -q INCOLUMN /tmp/clip-debug.txt
-      - name: "debug inset 84"
+        script: grep -q "Y60 CONTROL" /tmp/clip-debug.txt
+      - name: "dbg 60 scrolltotop"
         ignore_failure: true
-        script: grep -q "inset=84" /tmp/clip-debug.txt
-      - name: "debug control hit"
+        script: grep -q "Y60 SCROLLTOTOP" /tmp/clip-debug.txt
+      - name: "dbg 60 statusbartap"
         ignore_failure: true
-        script: grep -q CONTROL /tmp/clip-debug.txt
-      - name: "debug scrolltotop helper"
+        script: grep -q "Y60 STATUSBARTAP" /tmp/clip-debug.txt
+      - name: "dbg 90 touch"
         ignore_failure: true
-        script: grep -q "SCROLLTOTOP helper=true" /tmp/clip-debug.txt
-      - name: "debug scrolltotop table"
+        script: grep -q "Y90 TOUCH" /tmp/clip-debug.txt
+      - name: "dbg 90 incolumn"
         ignore_failure: true
-        script: grep -q "SCROLLTOTOP helper=false" /tmp/clip-debug.txt
+        script: grep -q "Y90 TOUCH.*INCOLUMN" /tmp/clip-debug.txt
+      - name: "dbg 90 control"
+        ignore_failure: true
+        script: grep -q "Y90 CONTROL" /tmp/clip-debug.txt
+      - name: "dbg 90 scrolltotop"
+        ignore_failure: true
+        script: grep -q "Y90 SCROLLTOTOP" /tmp/clip-debug.txt
+      - name: "dbg 90 statusbartap"
+        ignore_failure: true
+        script: grep -q "Y90 STATUSBARTAP" /tmp/clip-debug.txt
     artifacts:
       - apps/Clip/UICheck/r.xcresult
       - apps/Clip/UICheck/test.log

@@ -4,10 +4,10 @@ import XCTest
     func shot(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
-    func start() -> XCUIApplication {
+    func start(_ tag: String = "-") -> XCUIApplication {
         continueAfterFailure = true
         let app = XCUIApplication(bundleIdentifier: "com.uki11.clip")
-        app.launchEnvironment["CLIP_DEMO"] = "1"
+        app.launchEnvironment["CLIP_DEMO"] = "1"; app.launchEnvironment["CLIP_TAG"] = tag
         app.launch()
         XCTAssertTrue(app.staticTexts["最後の1件"].firstMatch.waitForExistence(timeout: 30), "M_LIST")
         sleep(2)
@@ -19,15 +19,17 @@ import XCTest
         XCTAssertGreaterThanOrEqual(rows, 7, "M_ROWS7"); XCTAssertGreaterThanOrEqual(rows, 8, "M_ROWS8")
         XCUIDevice.shared.press(.home); sleep(2); shot("9-home")
     }
-    func test2ClockTap() {
-        let app = start()
+    func clock(_ y: CGFloat) {
+        let app = start("Y\(Int(y))")
         app.buttons["選択"].firstMatch.tap(); sleep(1)
-        XCTAssertTrue(app.buttons["完了"].exists, "M_SELECT"); shot("2-selecting")
+        XCTAssertTrue(app.buttons["完了"].exists, "M_SELECT")
         let f = app.frame
-        app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0)).withOffset(.init(dx: f.width - 42, dy: 60)).tap(); sleep(2)
-        shot("3-after-status-tap")
-        XCTAssertFalse(app.buttons["完了"].exists, "M_CLOCK")
+        app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0)).withOffset(.init(dx: f.width - 42, dy: y)).tap(); sleep(2)
+        shot("3-after-clock-\(Int(y))")
+        XCTAssertFalse(app.buttons["完了"].exists, "M_CLOCK\(Int(y))_")
     }
+    func test2Clock60() { clock(60) }
+    func test2Clock90() { clock(90) }
     func test3Delete() {
         let app = start()
         app.buttons["選択"].firstMatch.tap(); sleep(1)
