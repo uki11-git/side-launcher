@@ -127,3 +127,51 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: false
+
+  testflight-calendar:
+    name: "DuoCalendar -> TestFlight"
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    integrations:
+      app_store_connect: codemagic
+    environment:
+      xcode: latest
+      ios_signing:
+        # Codemagic の Code signing identities に登録した名前(本体とウィジェット。証明書は MyClip と共通)
+        provisioning_profiles:
+          - duocalendar
+          - duocalendar_widgets
+        certificates:
+          - dist
+    triggering:
+      # 枝「claude/testflight-calendar」に変更を送ったときだけ動く(main への変更では動かない)
+      events:
+        - push
+      branch_patterns:
+        - pattern: "claude/testflight-calendar"
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Show Xcode version
+        script: xcodebuild -version
+      - name: Install XcodeGen
+        script: which xcodegen || brew install xcodegen
+      - name: Generate project
+        script: cd apps/DuoCalendar && xcodegen generate
+      - name: Apply signing profiles
+        script: xcode-project use-profiles --project apps/DuoCalendar/DuoCalendar.xcodeproj
+      - name: Build signed ipa
+        script: |
+          cd apps/DuoCalendar
+          xcode-project build-ipa \
+            --project DuoCalendar.xcodeproj \
+            --scheme DuoCalendar \
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$((100 + BUILD_NUMBER)) COMPILER_INDEX_STORE_ENABLE=NO"
+    artifacts:
+      - apps/DuoCalendar/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false

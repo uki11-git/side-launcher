@@ -10,6 +10,7 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - Resources
       # ウィジェットの描き方。設定画面に出す見本で、ホーム画面と同じものを使う(ウィジェットの定義そのものは入れない)
       - path: Widgets
         excludes:
@@ -54,6 +55,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.uki11.duocalendar
         PRODUCT_NAME: DuoCalendar
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "0.3"
         CURRENT_PROJECT_VERSION: "3"
         SWIFT_VERSION: "5.0"
