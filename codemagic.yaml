@@ -61,12 +61,14 @@ workflows:
         certificates:
           - dist
     triggering:
-      # 「clip-tf-」で始まるタグを付けたときだけ動く(ふだんの変更では動かない)
+      # 枝「claude/testflight-clip」に変更を送ったときだけ動く(main への変更では動かない)
       events:
-        - tag
-      tag_patterns:
-        - pattern: "clip-tf-*"
+        - push
+      branch_patterns:
+        - pattern: "claude/testflight-clip"
           include: true
+          source: true
+      cancel_previous_builds: true
     scripts:
       - name: Show Xcode version
         script: xcodebuild -version
