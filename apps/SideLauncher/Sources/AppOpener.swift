@@ -27,12 +27,23 @@ enum AppOpener {
         "com.apple.mobilenotes": "mobilenotes://",
     ]
 
+    /// 1つ開いている途中か。途中の間に押された分は、ためずに捨てる
+    /// (ためると、固まったあとにアプリが次々と開いてしまう)
+    private static var isOpening = false
+
     /// 開けたら true
     static func open(_ text: String) async -> Bool {
+        guard !isOpening else { return true }
+        isOpening = true
+        defer { isOpening = false }
+        return await openTarget(text)
+    }
+
+    private static func openTarget(_ text: String) async -> Bool {
         let target = text.trimmingCharacters(in: .whitespaces)
         if target.lowercased().hasPrefix(appPrefix) {
             let bundleID = String(target.dropFirst(appPrefix.count))
-            if openApp(bundleID: bundleID) { return true }
+            if await openAppWithLimit(bundleID: bundleID) { return true }
             // ID で開けなかったときは、わかっている URL で開き直す
             guard let spare = spareURLs[bundleID], let url = URL(string: spare) else { return false }
             return await UIApplication.shared.open(url)
@@ -41,7 +52,42 @@ enum AppOpener {
         return await UIApplication.shared.open(url)
     }
 
-    private static func openApp(bundleID: String) -> Bool {
+    /// iOS への依頼は返事が来るまで待たされることがあるので、画面を動かしている所(メインスレッド)では呼ばない。
+    /// 3秒待っても返事がなければ、あきらめて次を押せるようにする
+    private static func openAppWithLimit(bundleID: String) async -> Bool {
+        // ランチャーが前面から外れたら、相手のアプリが開いたとみなす
+        let left = Answer()
+        let observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { _ in
+            left.value = true
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let answer = Answer()
+        DispatchQueue.global(qos: .userInitiated).async {
+            answer.value = openApp(bundleID: bundleID)
+        }
+        for _ in 0..<60 {
+            if let value = answer.value { return value || left.value == true }
+            if left.value == true { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return left.value == true
+    }
+
+    /// 別のスレッドから受け取る返事
+    private final class Answer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Bool?
+
+        var value: Bool? {
+            get { lock.withLock { stored } }
+            set { lock.withLock { stored = newValue } }
+        }
+    }
+
+    nonisolated private static func openApp(bundleID: String) -> Bool {
         let shared = NSSelectorFromString("defaultWorkspace")
         let open = NSSelectorFromString("openApplicationWithBundleID:")
         // どれか1つでも見つからなければ、落ちずに「開けなかった」と返す
