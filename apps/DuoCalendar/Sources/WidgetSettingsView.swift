@@ -286,12 +286,12 @@ struct WidgetPrefsEditor: View {
     }
 
     /// その項目が、この画面のウィジェットの見え方を変えるか(一括設定の画面では、いつも true)。
-    /// 項目はどの画面にも同じ並びで出し、変わらない項目は薄くする
+    /// 項目はどの画面にも同じ並びで出し、変わらない項目は「対象外」の行にする
     private func applies(_ item: WidgetItem) -> Bool {
         kind?.uses(item) ?? true
     }
 
-    private let unusedNote: String = "薄い項目は、このウィジェットでは変わりません。"
+    private let unusedNote: String = "「対象外」の項目は、このウィジェットでは使いません。"
 
     /// 変わらない項目があるときに、欄の下に出す説明
     @ViewBuilder
@@ -356,12 +356,15 @@ struct WidgetPrefsEditor: View {
                 photoRows
             }
             if background != WidgetPrefs.standard {
-                Picker("時刻つきの予定に敷く板", selection: bind(\.plate)) {
-                    ForEach(WidgetPrefs.plates, id: \.self) { value in
-                        Text(verbatim: value == 0 ? "敷かない" : "半透明の板 \(value)%").tag(value)
+                if applies(.plate) {
+                    Picker("時刻つきの予定に敷く板", selection: bind(\.plate)) {
+                        ForEach(WidgetPrefs.plates, id: \.self) { value in
+                            Text(verbatim: value == 0 ? "敷かない" : "半透明の板 \(value)%").tag(value)
+                        }
                     }
+                } else {
+                    WidgetUnusedRow(title: "時刻つきの予定に敷く板")
                 }
-                .disabled(!applies(.plate))
             }
         } header: {
             Text("背景")
@@ -547,22 +550,28 @@ struct WidgetPrefsEditor: View {
 
     private var timeSection: some View {
         Section {
-            Picker("開始時刻の見せ方", selection: bind(\.time)) {
-                Text("おまかせ").tag("auto")
-                Text("出さない").tag("off")
-                Text("予定名の前に時刻").tag("B")
-                Text("時刻が上、予定名が下").tag("C")
-                Text("「時」だけ").tag("D")
+            if applies(.time) {
+                Picker("開始時刻の見せ方", selection: bind(\.time)) {
+                    Text("おまかせ").tag("auto")
+                    Text("出さない").tag("off")
+                    Text("予定名の前に時刻").tag("B")
+                    Text("時刻が上、予定名が下").tag("C")
+                    Text("「時」だけ").tag("D")
+                }
+            } else {
+                WidgetUnusedRow(title: "開始時刻の見せ方")
             }
-            .disabled(!applies(.time))
-            Picker("時間割や帯に出す時間帯", selection: bind(\.hours)) {
-                Text("自動(予定に合わせる)").tag("auto")
-                Text("7時〜22時").tag("7-22")
-                Text("8時〜20時").tag("8-20")
-                Text("9時〜19時").tag("9-19")
-                Text("0時〜24時").tag("0-24")
+            if applies(.hours) {
+                Picker("時間割や帯に出す時間帯", selection: bind(\.hours)) {
+                    Text("自動(予定に合わせる)").tag("auto")
+                    Text("7時〜22時").tag("7-22")
+                    Text("8時〜20時").tag("8-20")
+                    Text("9時〜19時").tag("9-19")
+                    Text("0時〜24時").tag("0-24")
+                }
+            } else {
+                WidgetUnusedRow(title: "時間割や帯に出す時間帯")
             }
-            .disabled(!applies(.hours))
         } header: {
             Text("時刻")
         } footer: {
@@ -634,22 +643,28 @@ struct WidgetPrefsEditor: View {
         }
     }
 
-    // MARK: 一部のウィジェットだけに当てはまる項目(ほかのウィジェットの画面では薄くなる)
+    // MARK: 一部のウィジェットだけに当てはまる項目(ほかのウィジェットの画面では「対象外」になる)
 
     private var monthSection: some View {
         Section {
-            Picker("表示する期間", selection: bind(\.monthRange)) {
-                Text("今週から4週間").tag("weeks")
-                Text("今月").tag("month")
+            if applies(.monthRange) {
+                Picker("表示する期間", selection: bind(\.monthRange)) {
+                    Text("今週から4週間").tag("weeks")
+                    Text("今月").tag("month")
+                }
+            } else {
+                WidgetUnusedRow(title: "表示する期間")
             }
-            .disabled(!applies(.monthRange))
-            Picker("文字の大きさのそろえ方", selection: bind(\.monthAlign)) {
-                Text("週ごとにそろえる").tag("week")
-                Text("月全体でそろえる").tag("month")
-                Text("設定の大きさで固定").tag("fixed")
-                Text("日ごとに変える").tag("day")
+            if applies(.monthAlign) {
+                Picker("文字の大きさのそろえ方", selection: bind(\.monthAlign)) {
+                    Text("週ごとにそろえる").tag("week")
+                    Text("月全体でそろえる").tag("month")
+                    Text("設定の大きさで固定").tag("fixed")
+                    Text("日ごとに変える").tag("day")
+                }
+            } else {
+                WidgetUnusedRow(title: "文字の大きさのそろえ方")
             }
-            .disabled(!applies(.monthAlign))
         } header: {
             Text("月カレンダー")
         } footer: {
@@ -660,12 +675,15 @@ struct WidgetPrefsEditor: View {
     @ViewBuilder
     private var tableSection: some View {
         Section {
-            Picker("表示する7日間", selection: bind(\.weekRange)) {
-                Text("おまかせ").tag("auto")
-                Text("今週").tag("week")
-                Text("今日から7日間").tag("today")
+            if applies(.weekRange) {
+                Picker("表示する7日間", selection: bind(\.weekRange)) {
+                    Text("おまかせ").tag("auto")
+                    Text("今週").tag("week")
+                    Text("今日から7日間").tag("today")
+                }
+            } else {
+                WidgetUnusedRow(title: "表示する7日間")
             }
-            .disabled(!applies(.weekRange))
         } header: {
             Text("週の時間割・週カレンダー")
         } footer: {
@@ -676,16 +694,19 @@ struct WidgetPrefsEditor: View {
             }
         }
         Section {
-            Picker("下の時間割に出す日", selection: bind(\.ahead)) {
-                Text("今日").tag(0)
-                Text("明日").tag(1)
-                Text("あさって").tag(2)
-                Text("3日後").tag(3)
-                Text("4日後").tag(4)
-                Text("5日後").tag(5)
-                Text("6日後").tag(6)
+            if applies(.ahead) {
+                Picker("下の時間割に出す日", selection: bind(\.ahead)) {
+                    Text("今日").tag(0)
+                    Text("明日").tag(1)
+                    Text("あさって").tag(2)
+                    Text("3日後").tag(3)
+                    Text("4日後").tag(4)
+                    Text("5日後").tag(5)
+                    Text("6日後").tag(6)
+                }
+            } else {
+                WidgetUnusedRow(title: "下の時間割に出す日")
             }
-            .disabled(!applies(.ahead))
         } header: {
             Text("2週間と今日")
         } footer: {
@@ -695,16 +716,22 @@ struct WidgetPrefsEditor: View {
 
     private var twoWeekSection: some View {
         Section {
-            Picker("並べ方", selection: bind(\.twoWeekLayout)) {
-                Text("3日間を縦に並べる").tag("list")
-                Text("今日を大きく").tag("focus")
+            if applies(.twoWeekLayout) {
+                Picker("並べ方", selection: bind(\.twoWeekLayout)) {
+                    Text("3日間を縦に並べる").tag("list")
+                    Text("今日を大きく").tag("focus")
+                }
+            } else {
+                WidgetUnusedRow(title: "並べ方")
             }
-            .disabled(!applies(.twoWeekLayout))
-            Picker("2週間のカレンダーの位置", selection: bind(\.twoWeekPlace)) {
-                Text("上").tag("top")
-                Text("下").tag("bottom")
+            if applies(.twoWeekPlace) {
+                Picker("2週間のカレンダーの位置", selection: bind(\.twoWeekPlace)) {
+                    Text("上").tag("top")
+                    Text("下").tag("bottom")
+                }
+            } else {
+                WidgetUnusedRow(title: "2週間のカレンダーの位置")
             }
-            .disabled(!applies(.twoWeekPlace))
         } header: {
             Text("2週間カレンダー・2週間と今日")
         } footer: {
@@ -714,6 +741,37 @@ struct WidgetPrefsEditor: View {
                 unusedFooter(applies(.twoWeekLayout) && applies(.twoWeekPlace))
             }
         }
+    }
+}
+
+// MARK: - 使えない項目の行
+
+/// このウィジェットでは使えない項目。押せないことがひと目で分かるよう、行を灰色にして、値の代わりに「対象外」の札を出す
+struct WidgetUnusedRow: View {
+    let title: String
+
+    private static func shade(_ light: String, _ dark: String) -> Color {
+        Color(uiColor: UIColor { traits in
+            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .foregroundStyle(WidgetUnusedRow.shade("#5f5f65", "#a4a4aa"))
+            Spacer(minLength: 0)
+            Text("対象外")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 4)
+                .background(WidgetUnusedRow.shade("#6b6b72", "#68686f"), in: Capsule())
+                .fixedSize()
+        }
+        .listRowBackground(WidgetUnusedRow.shade("#e3e3e8", "#1f1f22"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title + "、このウィジェットでは対象外")
     }
 }
 
