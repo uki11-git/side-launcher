@@ -445,7 +445,7 @@ struct RailView: View {
 
     var body: some View {
         // 予定の入力や設定を開いている間は、列のボタンを押せないようにする
-        let busy = store.modal != nil || store.panelModal != nil
+        let busy = store.modal != nil
         GlassEffectContainer(spacing: 6) {
             VStack(spacing: 10) {
                 Spacer(minLength: metrics.railTopReserve)

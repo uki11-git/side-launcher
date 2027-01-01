@@ -77,10 +77,6 @@ struct RootView: View {
     @Environment(CalendarStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
-    @State private var detent: PresentationDetent = RootView.lowDetent
-
-    static let lowDetent = PresentationDetent.fraction(0.46)
-    static let highDetent = PresentationDetent.fraction(0.72)
 
     private var scheme: ColorScheme? {
         switch store.settings.theme {
@@ -92,18 +88,8 @@ struct RootView: View {
 
     var body: some View {
         // 重ねて出す画面の出し入れに使う値は、ここで読んでおく(変わったら、この画面が描き直されるように)
-        let sheetOn = store.panel != nil && !store.isWide
         let modal = store.modal
-        let panelModal = store.panelModal
-        let panelSheet = Binding<Bool>(
-            get: { sheetOn },
-            set: { shown in
-                if !shown {
-                    store.closePanel()
-                }
-            })
         let modalBinding = Binding<Modal?>(get: { modal }, set: { store.modal = $0 })
-        let panelModalBinding = Binding<Modal?>(get: { panelModal }, set: { store.panelModal = $0 })
         GeometryReader { geo in
             let metrics = LayoutMetrics(size: geo.size, insets: geo.safeAreaInsets)
             ZStack {
@@ -135,30 +121,9 @@ struct RootView: View {
                 store.wentBackground()
             }
         }
-        .onChange(of: store.panel?.eventKey) { _, key in
-            // 予定の詳細は中身が多いので、下から出す画面を高くする
-            if key != nil {
-                detent = RootView.highDetent
-            }
-        }
         .onAppear {
             store.start()
         }
-        .sheet(
-            isPresented: panelSheet,
-            onDismiss: {
-                // 閉じたら、次に開くときは低い位置から出す
-                detent = RootView.lowDetent
-            },
-            content: {
-                DayPanelView(inSheet: true)
-                    .presentationDetents([RootView.lowDetent, RootView.highDetent], selection: $detent)
-                    .presentationBackgroundInteraction(.enabled)
-                    .presentationDragIndicator(.visible)
-                    .sheet(item: panelModalBinding) { modal in
-                        ModalView(modal: modal)
-                    }
-            })
         .sheet(item: modalBinding) { modal in
             ModalView(modal: modal)
         }
@@ -227,7 +192,7 @@ struct MainLayout: View {
                     .fill(store.theme.line.su)
                     .frame(width: 0.5)
                     .ignoresSafeArea(.container, edges: .bottom)
-                DayPanelView(inSheet: false)
+                DayPanelView()
                     .frame(width: 340)
                     .background {
                         store.plainTheme.bg.su
@@ -251,6 +216,9 @@ struct MainLayout: View {
             }
         }
         .overlay {
+            dayPanel
+        }
+        .overlay {
             if store.menuOpen {
                 // メニューを開いている間は、ほかの場所に触れると閉じるだけにする
                 Color.clear
@@ -267,6 +235,24 @@ struct MainLayout: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, dockBottomPadding)
             }
+        }
+    }
+
+    /// その日の予定(下から出す形)。カレンダーの幅に収め、下の帯があるときはその上に置く
+    private var dayPanel: some View {
+        let on = store.panel != nil && !store.isWide
+        let bottom = metrics.hasRail ? max(4, 10 - metrics.bottomInset) : dockBottomPadding + (store.settings.dock == .top ? 62 : 46)
+        return GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                if on {
+                    FloatingDayPanel(available: geo.size.height, gap: bottom + metrics.bottomInset)
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, bottom)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+            .animation(.snappy(duration: 0.32), value: on)
         }
     }
 

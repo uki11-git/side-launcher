@@ -15,7 +15,8 @@ struct MonthPane: View {
                 store: store,
                 contentVersion: store.contentVersion,
                 navVersion: store.navVersion,
-                selected: store.selected)
+                selected: store.selected,
+                cover: store.panel != nil && !store.isWide ? store.panelCover : 0)
         }
     }
 }

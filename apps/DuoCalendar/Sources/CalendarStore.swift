@@ -126,7 +126,8 @@ final class CalendarStore {
 
     private(set) var panel: PanelState? = nil
     var modal: Modal? = nil
-    var panelModal: Modal? = nil
+    /// 下から出した「その日の予定」が、画面の下から隠している高さ(月表示が、選んだ週をずらして見せるのに使う)
+    private(set) var panelCover: CGFloat = 0
     private(set) var toast: ToastItem? = nil
     /// 下の帯を小さく畳んでいるか
     private(set) var dockIn: Bool = false
@@ -677,7 +678,6 @@ final class CalendarStore {
         }
         navVersion += 1
         modal = nil
-        panelModal = nil
         // 日ビューは、その日の時間割がそのまま答えになるので、一覧は出さない
         if view == .day {
             closePanel()
@@ -1208,11 +1208,16 @@ final class CalendarStore {
         }
     }
 
+    func setPanelCover(_ h: CGFloat) {
+        if abs(panelCover - h) > 0.5 {
+            panelCover = h
+        }
+    }
+
     func closePanel() {
         if panel != nil {
             panel = nil
         }
-        panelModal = nil
     }
 
     /// 開いている「その日の予定」を、前後の日に替える。月表示で、その日が見えている範囲の外なら、月も送る
@@ -1234,19 +1239,14 @@ final class CalendarStore {
 
     // MARK: - 重ねて出す画面
 
-    /// 予定の入力・設定・年月の選択を出す。「その日の予定」が下から出ている間は、その上に重ねる
+    /// 予定の入力・設定・年月の選択を出す。「その日の予定」が出ていても、その上に重ねる
     func present(_ m: Modal) {
         menuOpen = false
-        if panel != nil && !isWide {
-            panelModal = m
-        } else {
-            modal = m
-        }
+        modal = m
     }
 
     func dismissModal() {
         modal = nil
-        panelModal = nil
     }
 
     func openForm(day: Date? = nil, event: CalEvent? = nil, from: Double? = nil, to: Double? = nil) {
@@ -1321,10 +1321,6 @@ final class CalendarStore {
             // 広くなったら、月表示では右側に今日の予定を出す。下から出していた画面は、右側に移る
             if view == .month && panel == nil {
                 openDay(today)
-            }
-            if let m = panelModal {
-                panelModal = nil
-                modal = m
             }
         } else if let p = panel, p.eventKey == nil {
             closePanel()
