@@ -95,7 +95,10 @@ class HistoryViewController: UITableViewController
         self.prototypeCell = ClippingTableViewCell.instantiate(with: ClippingTableViewCell.nib!)
         self.tableView.register(ClippingTableViewCell.nib, forCellReuseIdentifier: RSTCellContentGenericCellIdentifier)
         
-        DatabaseManager.shared.persistentContainer.viewContext.undoManager = self.undoManager
+        // 自分用の変更: 保存先(Core Data)に「取り消し」の記録を任せない。
+        // 任せると、前面に戻って一覧を読み直すときに、裏で変わった項目の控えを作ろうとして落ちることがあった(ビルド112)。
+        // 削除の取り消しは setMarkedForDeletion で自分で記録する。
+        DatabaseManager.shared.persistentContainer.viewContext.undoManager = nil
         
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -245,9 +248,8 @@ extension HistoryViewController
     {
         guard let item = self.selectedItem else { return }
         
-        // Use the main view context so we can undo this operation easily.
-        // Saving a context can mess with its undo history, so we only save main context when we enter background.
-        item.isMarkedForDeletion = true
+        // 実際に保存するのは、アプリが裏に回ったとき。それまでは取り消せる。
+        self.setMarkedForDeletion(true, for: [item])
     }
     
     @objc func _share(_ sender: Any?)
@@ -264,6 +266,22 @@ extension HistoryViewController
 
 private extension HistoryViewController
 {
+    /// 削除の印を付け外しし、取り消し(端末を振る)とやり直しができるように記録する
+    func setMarkedForDeletion(_ isMarked: Bool, for items: [PasteboardItem])
+    {
+        let items = items.filter { !$0.isDeleted && $0.managedObjectContext != nil }
+        guard !items.isEmpty else { return }
+        
+        for item in items
+        {
+            item.isMarkedForDeletion = isMarked
+        }
+        
+        self.undoManager?.registerUndo(withTarget: self) { (viewController) in
+            viewController.setMarkedForDeletion(!isMarked, for: items)
+        }
+    }
+    
     func subscribe()
     {
         //TODO: Uncomment once we can tell user to enable location for background execution.
@@ -705,10 +723,7 @@ private extension HistoryViewController
         alertController.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
         alertController.addAction(UIAlertAction(title: "削除", style: .destructive) { [weak self] _ in
             // 1件ずつの削除と同じやり方(削除の印を付ける)。実際に消えるのは、アプリが裏に回ったとき。
-            for item in items
-            {
-                item.isMarkedForDeletion = true
-            }
+            self?.setMarkedForDeletion(true, for: items)
             
             self?.setSelecting(false)
         })
