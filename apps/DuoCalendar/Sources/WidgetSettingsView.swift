@@ -259,6 +259,7 @@ struct WidgetPrefsEditor: View {
 
     private var follow: Binding<Bool> {
         let key: String = kind?.rawValue ?? ""
+        let target: DuoWidgetKind? = kind
         return Binding(
             get: { !self.store.settings.widgetOwn.contains(key) },
             set: { on in
@@ -270,6 +271,16 @@ struct WidgetPrefsEditor: View {
                         if settings.widgetEach[key] == nil {
                             var start = settings.widgets
                             start.photoCrops = [:]
+                            if let k = target {
+                                // このウィジェットで選べない文字の大きさは「標準」にして、数字は上限までにする
+                                if start.size == WidgetPrefs.auto && !k.hasAutoSize {
+                                    start.size = "標準"
+                                }
+                                if start.size == WidgetPrefs.custom && !k.hasPoints {
+                                    start.size = "標準"
+                                }
+                                start.points = min(start.points, k.maxPoints)
+                            }
                             settings.widgetEach[key] = start
                         }
                     }
