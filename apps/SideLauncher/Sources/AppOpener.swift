@@ -12,11 +12,23 @@ import UIKit
 enum AppOpener {
     static let appPrefix = "app:"
 
+    private static let spareURLs = [
+        "com.uki11.clip": "myclip://",
+        "com.uki11.duocalendar": "duocal://open",
+        "com.apple.Passwords": "otpauth-migration://",
+        "com.apple.camera": "camera://",
+        "com.apple.mobilecal": "calshow://",
+    ]
+
     /// 開けたら true
     static func open(_ text: String) async -> Bool {
         let target = text.trimmingCharacters(in: .whitespaces)
         if target.lowercased().hasPrefix(appPrefix) {
-            return openApp(bundleID: String(target.dropFirst(appPrefix.count)))
+            let bundleID = String(target.dropFirst(appPrefix.count))
+            if openApp(bundleID: bundleID) { return true }
+            // ID で開けなかったときは、わかっている URL で開き直す
+            guard let spare = spareURLs[bundleID], let url = URL(string: spare) else { return false }
+            return await UIApplication.shared.open(url)
         }
         guard let url = URL(string: target) else { return false }
         return await UIApplication.shared.open(url)

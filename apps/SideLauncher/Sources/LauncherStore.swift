@@ -1,95 +1,33 @@
 import SwiftUI
 
-/// ランチャーに並べる項目。url は開きたいアプリの URL スキーム。
+/// ランチャーに並べる項目。url は開きたいアプリの URL スキームか、「app:アプリのID」。
 struct LauncherItem: Codable, Identifiable, Equatable {
     var id = UUID()
     var title: String
     var symbol: String
-    var colorHex: String
     var url: String
 }
 
-/// メニューを画面のどこに出すか
-enum LauncherPlacement: String, CaseIterable, Identifiable {
-    case bottomTrailing, topTrailing, center, bottomLeading
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .bottomTrailing: return "右下"
-        case .topTrailing: return "右上"
-        case .center: return "中央"
-        case .bottomLeading: return "左下"
-        }
-    }
-
-    var alignment: Alignment {
-        switch self {
-        case .bottomTrailing: return .bottomTrailing
-        case .topTrailing: return .topTrailing
-        case .center: return .center
-        case .bottomLeading: return .bottomLeading
-        }
-    }
-}
-
 final class LauncherStore: ObservableObject {
-    private static let itemsKey = "launcherItems"
-    private static let placementKey = "launcherPlacement"
+    /// 右端の列に置ける数
+    static let maxItems = 5
+    // 前の版(カード型)の並びは "launcherItems" に残してあり、ここでは使わない
+    private static let itemsKey = "columnItems"
 
     @Published var items: [LauncherItem] {
         didSet { save() }
     }
 
-    @Published var placement: LauncherPlacement {
-        didSet { UserDefaults.standard.set(placement.rawValue, forKey: Self.placementKey) }
-    }
-
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.itemsKey),
            let saved = try? JSONDecoder().decode([LauncherItem].self, from: data) {
-            items = Self.migrateClockItems(saved)
+            items = Array(saved.prefix(Self.maxItems))
         } else {
-            items = Self.defaultItems
-        }
-        placement = UserDefaults.standard.string(forKey: Self.placementKey).flatMap(LauncherPlacement.init(rawValue:)) ?? .bottomTrailing
-
-        // init の中の代入では didSet が動かないので、置き換えた結果をここで保存する
-        // (すべてのプロパティに値が入ったあとでないと items を読めないため、最後に置く)
-        save()
-        UserDefaults.standard.set(true, forKey: Self.clockMigratedKey)
-    }
-
-    private static let clockMigratedKey = "launcherClockMigrated"
-
-    /// 前の版で保存した時計の3項目を、ショートカットを通らない開き方に一度だけ置き換える。
-    /// そのあと自分で書き換えた内容は変えない。
-    private static func migrateClockItems(_ saved: [LauncherItem]) -> [LauncherItem] {
-        guard !UserDefaults.standard.bool(forKey: clockMigratedKey) else { return saved }
-        let old: Set<String> = [
-            "shortcuts://run-shortcut?name=OpenStopwatch", "shortcuts://run-shortcut?name=OpenTimer", "shortcuts://run-shortcut?name=OpenAlarm",
-            "clock-stopwatch://", "clock-timer://", "clock-alarm://",
-        ]
-        return saved.map { item in
-            guard old.contains(item.url.trimmingCharacters(in: .whitespaces)) else { return item }
-            var updated = item
-            updated.url = clockApp
-            return updated
+            items = Self.defaultItems()
         }
     }
 
-    /// 時計アプリを ID で直接開く書き方
-    private static let clockApp = "app:com.apple.mobiletimer"
-
-    /// 画面を出さずに、保存してある項目だけを読む(ポップアップ用)
-    static func savedItems() -> [LauncherItem] {
-        if let data = UserDefaults.standard.data(forKey: itemsKey),
-           let saved = try? JSONDecoder().decode([LauncherItem].self, from: data) {
-            return saved
-        }
-        return defaultItems
-    }
+    var isFull: Bool { items.count >= Self.maxItems }
 
     private func save() {
         if let data = try? JSONEncoder().encode(items) {
@@ -97,40 +35,53 @@ final class LauncherStore: ObservableObject {
         }
     }
 
-    func restoreDefaults() {
-        items = Self.defaultItems
+    func add(_ item: LauncherItem) {
+        guard !isFull else { return }
+        items.append(item)
     }
 
-    /// 最初から入っている項目。
-    /// 時計のタブは他のアプリから直接は開けない。ショートカットを挟まないよう、3つとも時計アプリ自体を開く。
-    static let defaultItems: [LauncherItem] = [
-        LauncherItem(title: "ストップウォッチ", symbol: "stopwatch", colorHex: "#30B0C7", url: clockApp),
-        LauncherItem(title: "タイマー", symbol: "timer", colorHex: "#34C759", url: clockApp),
-        LauncherItem(title: "アラーム", symbol: "alarm", colorHex: "#FF9500", url: clockApp),
-        LauncherItem(title: "Clip", symbol: "doc.on.clipboard", colorHex: "#E23A8C", url: "clip://"),
-        LauncherItem(title: "パスワード", symbol: "key.fill", colorHex: "#2C2C30", url: "otpauth-migration://"),
-    ]
+    func restoreDefaults() {
+        items = Self.defaultItems()
+    }
+
+    static func defaultItems() -> [LauncherItem] {
+        ["Clip", "パスワード", "時計", "予定", "カメラ"].compactMap { name in
+            presets.first { $0.title == name }?.item
+        }
+    }
 }
 
-extension Color {
-    /// "#RRGGBB" から色を作る。読めないときはグレー
-    init(hex: String) {
-        let text = hex.trimmingCharacters(in: .whitespaces)
-        guard text.count == 7, text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else {
-            self = .gray
-            return
-        }
-        self = Color(
-            red: Double((value >> 16) & 0xff) / 255,
-            green: Double((value >> 8) & 0xff) / 255,
-            blue: Double(value & 0xff) / 255)
-    }
+/// 一覧から選ぶだけで足せるアプリ
+struct AppPreset: Identifiable {
+    let title: String
+    let symbol: String
+    let bundleID: String
 
-    /// "#RRGGBB" にする
-    var hexString: String {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a) else { return "#8E8E93" }
-        let part: (CGFloat) -> Int = { Int((max(0, min(1, $0)) * 255).rounded()) }
-        return String(format: "#%02X%02X%02X", part(r), part(g), part(b))
-    }
+    var id: String { bundleID }
+    var url: String { AppOpener.appPrefix + bundleID }
+    var item: LauncherItem { LauncherItem(title: title, symbol: symbol, url: url) }
+}
+
+extension LauncherStore {
+    static let presets: [AppPreset] = [
+        AppPreset(title: "Clip", symbol: "doc.on.clipboard", bundleID: "com.uki11.clip"),
+        AppPreset(title: "予定", symbol: "calendar", bundleID: "com.uki11.duocalendar"),
+        AppPreset(title: "パスワード", symbol: "key", bundleID: "com.apple.Passwords"),
+        AppPreset(title: "時計", symbol: "clock", bundleID: "com.apple.mobiletimer"),
+        AppPreset(title: "カメラ", symbol: "camera", bundleID: "com.apple.camera"),
+        AppPreset(title: "写真", symbol: "photo", bundleID: "com.apple.mobileslideshow"),
+        AppPreset(title: "マップ", symbol: "map", bundleID: "com.apple.Maps"),
+        AppPreset(title: "カレンダー", symbol: "calendar.badge.clock", bundleID: "com.apple.mobilecal"),
+        AppPreset(title: "リマインダー", symbol: "checklist", bundleID: "com.apple.reminders"),
+        AppPreset(title: "メモ", symbol: "note.text", bundleID: "com.apple.mobilenotes"),
+        AppPreset(title: "電卓", symbol: "plus.forwardslash.minus", bundleID: "com.apple.calculator"),
+        AppPreset(title: "翻訳", symbol: "character.bubble", bundleID: "com.apple.Translate"),
+        AppPreset(title: "天気", symbol: "cloud.sun", bundleID: "com.apple.weather"),
+        AppPreset(title: "ミュージック", symbol: "music.note", bundleID: "com.apple.Music"),
+        AppPreset(title: "Safari", symbol: "safari", bundleID: "com.apple.mobilesafari"),
+        AppPreset(title: "メッセージ", symbol: "message", bundleID: "com.apple.MobileSMS"),
+        AppPreset(title: "メール", symbol: "envelope", bundleID: "com.apple.mobilemail"),
+        AppPreset(title: "ヘルスケア", symbol: "heart", bundleID: "com.apple.Health"),
+        AppPreset(title: "設定", symbol: "gearshape", bundleID: "com.apple.Preferences"),
+    ]
 }
