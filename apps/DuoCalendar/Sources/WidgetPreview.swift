@@ -34,9 +34,9 @@ struct WidgetPreviewBar: View {
         switch kind {
         case .todaySmall:
             return CGSize(width: 157, height: 157)
-        case .todayMonth, .timetable, .timetableTitles, .weekCalendar:
+        case .todayMonth, .timetable, .weekCalendar:
             return CGSize(width: 333, height: 157)
-        case .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL:
+        case .monthXL, .twoWeeksTodayXL, .twoWeeksXL:
             return CGSize(width: 334, height: 550)
         }
     }

@@ -30,7 +30,7 @@ final class TwoWeeksTodayXLBuilder {
 
     let env: WEnv
     let options: Options
-    let look: WeekTimetableXLBuilder.Look
+    let look: XLLook
     let PAST: Double
     let FIRST_DAY: Int = 0
     /// 時間割の左の、時刻の欄
@@ -39,7 +39,7 @@ final class TwoWeeksTodayXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
+        look = XLLook.make(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
         PAST = env.settings.dimPast ? 0.5 : 1
     }
 

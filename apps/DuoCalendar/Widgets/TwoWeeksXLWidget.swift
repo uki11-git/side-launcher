@@ -75,7 +75,7 @@ final class TwoWeeksXLBuilder {
 
     let env: WEnv
     let options: Options
-    let look: WeekTimetableXLBuilder.Look
+    let look: XLLook
     /// 枠の地の色
     let cardColor: WColor
     /// 今日の大きな日付を、文字の色のままにするか(標準の背景)
@@ -105,7 +105,7 @@ final class TwoWeeksXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = WeekTimetableXLBuilder.makeLook(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
+        look = XLLook.make(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
         if options.background == WidgetPrefs.photo {
             let veil: UIColor = options.photoWhite ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 1, alpha: 0.6)
             cardColor = WColor(veil)

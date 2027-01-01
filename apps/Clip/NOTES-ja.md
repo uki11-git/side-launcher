@@ -51,11 +51,11 @@ Riley Testut さんが公開している Clip（https://github.com/rileytestut/C
 
 ## ランチャーの統合(2027-01-01、版 1.3)
 
-単体のランチャー(`apps/SideLauncher`)の役目を、MyClip の右端の列に組み込んだ。ソースは `Clip/Launcher/`。iOS 26 以降だけで動き、それより前では元の画面のまま。
+単体のランチャー(`apps/SideLauncher`)の役目を、MyClip の右端の列に組み込んだ。ソースは `Clip/Launcher/`。
 
 - `SceneDelegate` が、元の画面(ナビゲーション)を `LauncherContainerViewController` に入れ、その上に SwiftUI の `LauncherOverlay` を重ねる。列のボタン以外に触れたときは、下の一覧に渡す(`TouchThroughView`。範囲は `LauncherLayout.touchAreas`)。
 - デザインは4つ(設定で切り替え): カプセル、なぞると大きくなる列(初期値)、ダイヤル、列と引き出し。画面の色はティファニーブルーと黒(初期値は黒)。
 - Clip の「選択」と「設定」は列に移した(「なぞると大きくなる列」では「…」の中)。選択中は列を隠し、iOS 標準の「完了」などを出す。元の設定画面(Keep Last…)の内容は、新しい設定の「コピーの履歴」に入れた。
 - 時計や電池の列がない向き(開いた縦持ちなど)では、一覧の右を 76pt 空けて、そこに列を置く。
 - アプリの並びは MyClip 側に新しく持つ(単体のランチャーの並びは引き継げない)。
-- サイドボタンからの起動は、まだ入れていない。識別子 `com.uki11.clip` に Side Button Access を付け、プロファイルを作り直してから、権限と `ActivateLauncherIntent` を足す。
+- サイドボタンからの起動(版 1.4): 識別子 `com.uki11.clip` に Side Button Access を付け、`Clip.entitlements` の権限と `ActivateLauncherIntent` で受ける。これに合わせて、対応 iOS の下限を 26.2 にした(部品のビルドも同じ値で上書き)。

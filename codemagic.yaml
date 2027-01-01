@@ -23,8 +23,8 @@ workflows:
       - name: Build DuoCalendar
         script: cd apps/DuoCalendar && ../../.github/scripts/build-app.sh DuoCalendar xcodegen
       - name: Build Clip
-        # Clip の部品 Roxas は対応 iOS の下限が 10.0 のままで、Xcode 27 ではエラーになるので、下限を 17.0 に上書きする
-        script: cd apps/Clip && ../../.github/scripts/build-app.sh Clip - IPHONEOS_DEPLOYMENT_TARGET=17.0
+        # Clip の部品 Roxas は対応 iOS の下限が 10.0 のままで、Xcode 27 ではエラーになるので、下限を 26.2 に上書きする(サイドボタンからの起動が iOS 26.2 以降のため)
+        script: cd apps/Clip && ../../.github/scripts/build-app.sh Clip - IPHONEOS_DEPLOYMENT_TARGET=26.2
     artifacts:
       - apps/*/*.ipa
 
@@ -78,7 +78,7 @@ workflows:
           xcode-project build-ipa \
             --project Clip.xcodeproj \
             --scheme Clip \
-            --archive-xcargs "IPHONEOS_DEPLOYMENT_TARGET=17.0 CURRENT_PROJECT_VERSION=$((100 + BUILD_NUMBER)) COMPILER_INDEX_STORE_ENABLE=NO"
+            --archive-xcargs "IPHONEOS_DEPLOYMENT_TARGET=26.2 CURRENT_PROJECT_VERSION=$((100 + BUILD_NUMBER)) COMPILER_INDEX_STORE_ENABLE=NO"
     artifacts:
       - apps/Clip/build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

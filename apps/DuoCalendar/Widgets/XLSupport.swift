@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-// 特大のウィジェット(月カレンダー・2 週間カレンダー・2 週間と今日・週の時間割)で共通に使う道具。
+// 特大のウィジェット(月カレンダー・2 週間カレンダー・2 週間と今日)で共通に使う道具。
 
 /// 特大のウィジェットを置ける大きさ。
 /// iPhone の「特大」(4×6。1 ページをほぼ埋める縦長)は iOS 27 からで、iOS 27 の開発キットでビルドしたときだけ使える
@@ -226,5 +226,56 @@ enum XL {
         let extra: Double = center ? 10 : 0
         let lineH = size * 1.2
         c.drawTextInRect(text, WRect(x - extra, y + (h - lineH) / 2, w + (center ? extra * 2 : 40), lineH + 4))
+    }
+}
+
+/// 特大のウィジェットの、背景に合わせた色
+struct XLLook {
+    var groundTop: WColor
+    var groundBottom: WColor
+    var ink: WColor
+    var accent: String
+    var onAccent: String
+    var sunday: String
+    var saturday: String
+    /// 写真の背景か。photoWhite = そのとき文字が白か
+    var photo: Bool = false
+    var photoWhite: Bool = true
+
+    static func make(_ background: String, photoWhite: Bool = true, photoText: Double = 1) -> XLLook {
+        if background == WidgetPrefs.photo {
+            // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)。今日の目印は文字の色
+            let inkHex = photoWhite ? "#ffffff" : "#1c1c1e"
+            return XLLook(
+                groundTop: WColor("#000000"),
+                groundBottom: WColor("#000000"),
+                ink: WColor(inkHex, alpha: max(0.4, min(1, photoText))),
+                accent: inkHex,
+                onAccent: photoWhite ? "#1c1c1e" : "#ffffff",
+                sunday: photoWhite ? "#ffb3b8" : "#a3122a",
+                saturday: photoWhite ? "#bcd0ff" : "#1b3a94",
+                photo: true,
+                photoWhite: photoWhite)
+        }
+        if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
+            let deep = theme.deep
+            return XLLook(
+                groundTop: WColor(theme.light[0], theme.dark[0]),
+                groundBottom: WColor(theme.light[1], theme.dark[1]),
+                ink: WColor(theme.light[2], theme.dark[2]),
+                accent: XL.ACCENTS[background] ?? "#1f6fd6",
+                onAccent: deep ? "#1c2950" : "#ffffff",
+                sunday: deep ? "#ffa3ab" : "#dd3f4a",
+                saturday: deep ? "#a9c4ff" : "#4a72e0")
+        }
+        // 今日の目印は、アプリと同じ青
+        return XLLook(
+            groundTop: WColor("#ffffff", "#242426"),
+            groundBottom: WColor("#ffffff", "#242426"),
+            ink: WColor("#1c1c1e", "#ffffff"),
+            accent: "#1f6fd6",
+            onAccent: "#ffffff",
+            sunday: "#e5484d",
+            saturday: "#4f78e6")
     }
 }

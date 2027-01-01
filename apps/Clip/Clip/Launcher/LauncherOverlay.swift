@@ -9,6 +9,7 @@ final class LauncherState: ObservableObject {
     @Published var isSelecting = false
     /// ダイヤルか引き出しが開いているか
     @Published var isOpen = false
+    @Published var showSettings = false
 }
 
 /// Clip の一覧の上に重ねる、右端の列
@@ -21,7 +22,6 @@ struct LauncherOverlay: View {
     /// Clip の「選択」を始める
     let startSelecting: () -> Void
 
-    @State private var showSettings = false
     @State private var failedTitle: String?
 
     var body: some View {
@@ -34,7 +34,7 @@ struct LauncherOverlay: View {
         }
         .coordinateSpace(.named(Self.space))
         .ignoresSafeArea()
-        .sheet(isPresented: $showSettings) {
+        .sheet(isPresented: $state.showSettings) {
             LauncherSettingsView(store: store)
                 .tint(store.theme.tint)
                 .preferredColorScheme(store.theme == .black ? .dark : .light)
@@ -75,7 +75,7 @@ struct LauncherOverlay: View {
     private func controls(_ layout: LauncherLayout, count: Int) -> some View {
         ZStack(alignment: .topLeading) {
             control("checkmark.circle", label: "選択", rect: layout.control(0, design: store.design, count: count), action: startSelecting)
-            control("gearshape", label: "設定", rect: layout.control(1, design: store.design, count: count)) { showSettings = true }
+            control("gearshape", label: "設定", rect: layout.control(1, design: store.design, count: count)) { state.showSettings = true }
         }
     }
 
@@ -93,7 +93,7 @@ struct LauncherOverlay: View {
         let rect = layout.circle(0)
         return Menu {
             Button("選択", systemImage: "checkmark.circle", action: startSelecting)
-            Button("設定", systemImage: "gearshape") { showSettings = true }
+            Button("設定", systemImage: "gearshape") { state.showSettings = true }
         } label: {
             CircleSymbol(symbol: "ellipsis", side: rect.width, color: store.theme.ink)
         }

@@ -808,6 +808,13 @@ extension HistoryViewController
     {
         self.startSelecting()
     }
+    
+    /// サイドボタンで呼ばれたとき、選択中なら終える
+    func endSelecting()
+    {
+        guard self.isViewLoaded, self.tableView.isEditing else { return }
+        self.finishSelecting()
+    }
 }
 
 extension HistoryViewController: UIPopoverPresentationControllerDelegate

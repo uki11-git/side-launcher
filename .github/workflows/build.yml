@@ -66,8 +66,8 @@ jobs:
         id: clip
         if: ${{ !cancelled() }}
         working-directory: apps/Clip
-        # Clip の部品 Roxas は対応 iOS の下限が 10.0 のままで、Xcode 27 ではエラーになるので、下限を 17.0 に上書きする
-        run: ../../.github/scripts/build-app.sh Clip - IPHONEOS_DEPLOYMENT_TARGET=17.0
+        # Clip の部品 Roxas は対応 iOS の下限が 10.0 のままで、Xcode 27 ではエラーになるので、下限を 26.2 に上書きする(サイドボタンからの起動が iOS 26.2 以降のため)
+        run: ../../.github/scripts/build-app.sh Clip - IPHONEOS_DEPLOYMENT_TARGET=26.2
 
       - name: Summary
         if: ${{ !cancelled() }}

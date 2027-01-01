@@ -61,19 +61,7 @@ struct TimetableWidget: Widget {
             DuoWidgetView(entry: entry, kind: .timetable)
         }
         .configurationDisplayName("今日の時間割")
-        .description("今日の予定を1件1行で並べます。色のカプセルの長さが、予定の長さです。")
-        .supportedFamilies([.systemMedium])
-        .contentMarginsDisabled()
-    }
-}
-
-struct TimetableTitlesWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoTimetableTitles", provider: DuoProvider()) { entry in
-            DuoWidgetView(entry: entry, kind: .timetableTitles)
-        }
-        .configurationDisplayName("今日の時間割・件名表示")
-        .description("今日の時間割で、長い予定名を余白がある間は折り返して全部出します。")
+        .description("今日の予定を1件1行で並べます。色のカプセルの長さが、予定の長さです。長い予定名を折り返して全部出すことも、設定でできます。")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
@@ -98,18 +86,6 @@ struct MonthXLWidget: Widget {
         }
         .configurationDisplayName("月カレンダー")
         .description("今週から4週間ぶんの予定を、まとめて出します。日付を押すと、その日を開きます。")
-        .supportedFamilies(duoExtraLargeFamilies)
-        .contentMarginsDisabled()
-    }
-}
-
-struct WeekTimetableXLWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoWeekTimetableXL", provider: DuoProvider(step: 900)) { entry in
-            DuoWidgetView(entry: entry, kind: .weekTimetableXL)
-        }
-        .configurationDisplayName("週の時間割")
-        .description("横が曜日、縦が時刻の時間割です。終日の予定は上の帯に並びます。")
         .supportedFamilies(duoExtraLargeFamilies)
         .contentMarginsDisabled()
     }
@@ -147,7 +123,6 @@ struct TodayWidgetGroup: WidgetBundle {
         TodaySmallWidget()
         TodayMonthWidget()
         TimetableWidget()
-        TimetableTitlesWidget()
     }
 }
 
@@ -162,7 +137,6 @@ struct WeekWidgetGroup: WidgetBundle {
 struct LargeWidgetGroup: WidgetBundle {
     var body: some Widget {
         MonthXLWidget()
-        WeekTimetableXLWidget()
         TwoWeeksTodayXLWidget()
         TwoWeeksXLWidget()
     }

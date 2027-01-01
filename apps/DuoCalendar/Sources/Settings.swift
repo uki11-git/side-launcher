@@ -114,7 +114,7 @@ struct Looks: Codable, Equatable {
 
 /// ウィジェットの設定の項目(背景・写真・出すカレンダーは、どのウィジェットにも効くので入れていない)
 enum WidgetItem {
-    case size, autoSize, time, hours, plate, monthRange, monthAlign, weekRange, ahead, twoWeekLayout, twoWeekPlace
+    case size, autoSize, time, hours, plate, titleWrap, monthRange, monthAlign, weekRange, ahead, twoWeekLayout, twoWeekPlace
 }
 
 /// ホーム画面のウィジェットの種類。それぞれで選べる項目も、ここで決める
@@ -122,10 +122,8 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     case todaySmall
     case todayMonth
     case timetable
-    case timetableTitles
     case weekCalendar
     case monthXL
-    case weekTimetableXL
     case twoWeeksTodayXL
     case twoWeeksXL
 
@@ -136,10 +134,8 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         case .todaySmall: return "今日の予定"
         case .todayMonth: return "今日と今月"
         case .timetable: return "今日の時間割"
-        case .timetableTitles: return "今日の時間割・件名表示"
         case .weekCalendar: return "週カレンダー"
         case .monthXL: return "月カレンダー"
-        case .weekTimetableXL: return "週の時間割"
         case .twoWeeksTodayXL: return "2週間と今日"
         case .twoWeeksXL: return "2週間カレンダー"
         }
@@ -149,8 +145,8 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var sizeLabel: String {
         switch self {
         case .todaySmall: return "小"
-        case .todayMonth, .timetable, .timetableTitles, .weekCalendar: return "中"
-        case .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return "特大"
+        case .todayMonth, .timetable, .weekCalendar: return "中"
+        case .monthXL, .twoWeeksTodayXL, .twoWeeksXL: return "特大"
         }
     }
 
@@ -159,8 +155,8 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var shapes: [String] {
         switch self {
         case .todaySmall: return ["small"]
-        case .todayMonth, .timetable, .timetableTitles, .weekCalendar: return ["wide"]
-        case .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return ["tall", "small"]
+        case .todayMonth, .timetable, .weekCalendar: return ["wide"]
+        case .monthXL, .twoWeeksTodayXL, .twoWeeksXL: return ["tall", "small"]
         }
     }
 
@@ -172,20 +168,22 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
             return true
         case .autoSize:
             // 時間割は、予定の箱の高さが時刻で決まるので、「全部入るいちばん大きい文字」が決まらない
-            return self != .weekTimetableXL && self != .twoWeeksTodayXL
+            return self != .twoWeeksTodayXL
         case .time:
             // 時間割の形のものは、位置や時刻の欄で時刻を示すので変えない(2 週間と今日は、上のカレンダーにだけ効く)
-            return self != .timetable && self != .timetableTitles && self != .weekTimetableXL
+            return self != .timetable
         case .hours:
             // 時刻の軸があるものだけ(今日の予定・今日と今月は 1 日の帯)
-            return self == .todaySmall || self == .todayMonth || self == .weekTimetableXL || self == .twoWeeksTodayXL
+            return self == .todaySmall || self == .todayMonth || self == .twoWeeksTodayXL
         case .plate:
-            // 週の時間割は、予定がもともと色の箱(2 週間と今日は、上のカレンダーにだけ効く)
-            return self != .weekTimetableXL
+            // 2 週間と今日は、上のカレンダーにだけ効く
+            return true
+        case .titleWrap:
+            return self == .timetable
         case .monthRange, .monthAlign:
             return self == .monthXL
         case .weekRange:
-            return self == .weekTimetableXL || self == .weekCalendar
+            return self == .weekCalendar
         case .ahead:
             return self == .twoWeeksTodayXL
         case .twoWeekLayout:
@@ -195,11 +193,11 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 文字の大きさを、全体の拡大・縮小で変えるウィジェットか(小と中の 4 種類)
+    /// 文字の大きさを、全体の拡大・縮小で変えるウィジェットか(小と中の 3 種類)
     var zooms: Bool {
         switch self {
-        case .todaySmall, .todayMonth, .timetable, .timetableTitles: return true
-        case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return false
+        case .todaySmall, .todayMonth, .timetable: return true
+        case .weekCalendar, .monthXL, .twoWeeksTodayXL, .twoWeeksXL: return false
         }
     }
 
@@ -207,9 +205,8 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var baseText: Double {
         switch self {
         case .todaySmall, .todayMonth: return 11
-        case .timetable, .timetableTitles: return 10
+        case .timetable: return 10
         case .weekCalendar, .monthXL, .twoWeeksXL: return 8
-        case .weekTimetableXL: return 8.5
         case .twoWeeksTodayXL: return 11
         }
     }
@@ -218,17 +215,17 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var minPoints: Double {
         switch self {
         case .todaySmall, .todayMonth, .twoWeeksTodayXL: return 8
-        case .timetable, .timetableTitles: return 7
-        case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksXL: return 6
+        case .timetable: return 7
+        case .weekCalendar, .monthXL, .twoWeeksXL: return 6
         }
     }
 
     var maxPoints: Double {
         switch self {
         case .todaySmall, .todayMonth: return 17
-        case .timetable, .timetableTitles, .twoWeeksTodayXL: return 16
+        case .timetable, .twoWeeksTodayXL: return 16
         case .weekCalendar, .monthXL: return 20
-        case .weekTimetableXL, .twoWeeksXL: return 14
+        case .twoWeeksXL: return 14
         }
     }
 }
@@ -274,8 +271,10 @@ struct WidgetPrefs: Codable, Equatable {
     var monthRange: String = "weeks"
     /// 月カレンダー: 文字の大きさのそろえ方。"week"・"month"・"fixed"・"day"
     var monthAlign: String = "week"
-    /// 表示する 7 日間。"auto" = おまかせ(週の時間割は今週、週カレンダーは今日から)、"week" = 今週、"today" = 今日から 7 日間
-    var weekRange: String = "auto"
+    /// 今日の時間割: 長い予定名を、余白がある間は折り返して全部出すか
+    var titleWrap: Bool = false
+    /// 週カレンダー: 表示する 7 日間。"today" = 今日から 7 日間、"week" = 今週
+    var weekRange: String = "today"
     /// 2 週間と今日: 下に出す日。0 = 今日 … 6 = 6 日後
     var ahead: Int = 0
     /// 2 週間カレンダー: 並べ方。"list" = 3 日間を縦に並べる、"focus" = 今日を大きく
@@ -310,8 +309,8 @@ struct WidgetPrefs: Codable, Equatable {
         monthRange = ((try? c.decodeIfPresent(String.self, forKey: .monthRange)) ?? "weeks") == "month" ? "month" : "weeks"
         let align = (try? c.decodeIfPresent(String.self, forKey: .monthAlign)) ?? "week"
         monthAlign = ["week", "month", "fixed", "day"].contains(align) ? align : "week"
-        let wr = (try? c.decodeIfPresent(String.self, forKey: .weekRange)) ?? "auto"
-        weekRange = ["auto", "week", "today"].contains(wr) ? wr : "auto"
+        titleWrap = (try? c.decodeIfPresent(Bool.self, forKey: .titleWrap)) ?? false
+        weekRange = ((try? c.decodeIfPresent(String.self, forKey: .weekRange)) ?? "today") == "week" ? "week" : "today"
         let ah = (try? c.decodeIfPresent(Int.self, forKey: .ahead)) ?? 0
         ahead = max(0, min(6, ah))
         twoWeekLayout = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekLayout)) ?? "list") == "focus" ? "focus" : "list"
