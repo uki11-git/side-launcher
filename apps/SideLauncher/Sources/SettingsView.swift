@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 右端の列に出すアプリの追加・並べ替え・削除
+/// 見た目の切り替えと、アプリの追加・並べ替え・削除
 struct SettingsView: View {
     @EnvironmentObject private var store: LauncherStore
     @Environment(\.dismiss) private var dismiss
@@ -16,46 +16,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                designSection
+                motionSections
+                itemsSection
+                candidateSection
                 Section {
-                    ForEach(store.items) { item in
-                        Button {
-                            editing = item
-                        } label: {
-                            row(item.title, symbol: item.symbol, trailing: "chevron.right")
-                        }
-                    }
-                    .onMove { store.items.move(fromOffsets: $0, toOffset: $1) }
-                    .onDelete { store.items.remove(atOffsets: $0) }
-                } header: {
-                    Text("右端に出すアプリ(\(store.items.count)/\(LauncherStore.maxItems))")
-                } footer: {
-                    Text("押すと、名前とアイコンを変えられます。左へはらうと外せます。")
-                }
-
-                Section {
-                    ForEach(candidates) { preset in
-                        Button {
-                            withAnimation { store.add(preset.item) }
-                        } label: {
-                            row(preset.title, symbol: preset.symbol, trailing: "plus.circle.fill")
-                        }
-                    }
-                    Button {
-                        editing = LauncherItem(title: "", symbol: "app", url: "")
-                    } label: {
-                        row("一覧にないアプリを入力", symbol: "square.and.pencil", trailing: "chevron.right")
-                    }
-                } header: {
-                    Text("追加できるアプリ")
-                } footer: {
-                    if store.isFull {
-                        Text("\(LauncherStore.maxItems)個までです。足すときは、先に1つ外してください。")
-                    }
-                }
-                .disabled(store.isFull)
-
-                Section {
-                    Button("最初の5個に戻す", role: .destructive) {
+                    Button("最初の並びに戻す", role: .destructive) {
                         confirmRestore = true
                     }
                 }
@@ -87,6 +53,90 @@ struct SettingsView: View {
                 Button("キャンセル", role: .cancel) {}
             }
         }
+    }
+
+    private var designSection: some View {
+        Section("デザイン") {
+            ForEach(LauncherDesign.allCases) { design in
+                Button {
+                    store.design = design
+                } label: {
+                    row("\(design.title)(\(design.capacity)個)", symbol: design.symbol,
+                        trailing: store.design == design ? "checkmark.circle.fill" : "circle")
+                }
+                .accessibilityAddTraits(store.design == design ? .isSelected : [])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var motionSections: some View {
+        if store.design == .dial {
+            Section("親指ダイヤルの動き") {
+                Picker("選び方", selection: $store.dialSlide) {
+                    Text("輪を回す").tag(false)
+                    Text("なぞる").tag(true)
+                }
+                .pickerStyle(.segmented)
+                Toggle("指を離したら、すぐ開く", isOn: $store.dialOpensOnLift)
+            }
+        }
+
+        if store.design == .arc {
+            Section("3重の弧の高さ") {
+                Slider(value: $store.arcLift, in: 0.05...0.45) {
+                    Text("円の高さ")
+                } minimumValueLabel: {
+                    Text("低い")
+                } maximumValueLabel: {
+                    Text("高い")
+                }
+                Button("最初の高さに戻す") { store.arcLift = LauncherStore.defaultArcLift }
+            }
+        }
+    }
+
+    private var itemsSection: some View {
+        Section {
+            ForEach(Array(store.items.enumerated()), id: \.element.id) { index, item in
+                Button {
+                    editing = item
+                } label: {
+                    row(item.title, symbol: item.symbol, trailing: "chevron.right")
+                        .opacity(index < store.design.capacity ? 1 : 0.4)
+                }
+            }
+            .onMove { store.items.move(fromOffsets: $0, toOffset: $1) }
+            .onDelete { store.items.remove(atOffsets: $0) }
+        } header: {
+            Text("アプリの並び(\(store.items.count)/\(LauncherStore.maxItems))")
+        } footer: {
+            Text("「\(store.design.title)」では、上から\(store.design.capacity)個が出ます。薄い行は、今のデザインでは出ません。押すと名前とアイコンを変えられ、左へはらうと外せます。")
+        }
+    }
+
+    private var candidateSection: some View {
+        Section {
+            ForEach(candidates) { preset in
+                Button {
+                    withAnimation { store.add(preset.item) }
+                } label: {
+                    row(preset.title, symbol: preset.symbol, trailing: "plus.circle.fill")
+                }
+            }
+            Button {
+                editing = LauncherItem(title: "", symbol: "app", url: "")
+            } label: {
+                row("一覧にないアプリを入力", symbol: "square.and.pencil", trailing: "chevron.right")
+            }
+        } header: {
+            Text("追加できるアプリ")
+        } footer: {
+            if store.isFull {
+                Text("\(LauncherStore.maxItems)個までです。足すときは、先に1つ外してください。")
+            }
+        }
+        .disabled(store.isFull)
     }
 
     private func row(_ title: String, symbol: String, trailing: String) -> some View {
@@ -148,7 +198,7 @@ struct ItemEditor: View {
                                     .font(.system(size: 19, weight: .medium))
                                     .foregroundStyle(draft.symbol == symbol ? .black : .white)
                                     .frame(width: 46, height: 46)
-                                    .background(Circle().fill(draft.symbol == symbol ? Color.hot : Color.gray.opacity(0.25)))
+                                    .background(Circle().fill(draft.symbol == symbol ? Color.accentBlue : Color.gray.opacity(0.25)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(symbol)

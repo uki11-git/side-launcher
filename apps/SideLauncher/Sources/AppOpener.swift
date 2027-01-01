@@ -18,6 +18,13 @@ enum AppOpener {
         "com.apple.Passwords": "otpauth-migration://",
         "com.apple.camera": "camera://",
         "com.apple.mobilecal": "calshow://",
+        "com.apple.mobileslideshow": "photos-redirect://",
+        "com.apple.MobileSMS": "sms:",
+        "com.apple.AppStore": "itms-apps://",
+        "com.apple.Maps": "maps://",
+        "com.apple.mobilemail": "message://",
+        "com.apple.weather": "weather://",
+        "com.apple.mobilenotes": "mobilenotes://",
     ]
 
     /// 開けたら true
