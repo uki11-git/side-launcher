@@ -36,6 +36,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         
         ApplicationMonitor.shared.start()
         
+        #if targetEnvironment(simulator)
+        // 見た目の確認用: シミュレーターで CLIP_DEMO を付けて起動したときだけ、見本の履歴を入れる
+        if ProcessInfo.processInfo.environment["CLIP_DEMO"] != nil
+        {
+            self.insertDemoClippings()
+            return true
+        }
+        #endif
+        
         self.registerForNotifications()
         
         return true
@@ -69,6 +78,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
     }
 }
+
+#if targetEnvironment(simulator)
+private extension AppDelegate
+{
+    func insertDemoClippings()
+    {
+        let texts = ["常に1つだけ", "https://example.com/very/long/path/to/a/page?query=sample&lang=ja", "同時に見える理由\n「queued」は順番待ちです。\n実際に動いているのは1つだけです。", "りんご", "みかん", "打ち合わせは明日の15時からに変更になりました。資料は前日までに送ります。", "clock-alarm://", "東京駅", "ABC-123", "短い文字", "もう1件", "最後の1件"]
+        func insert(_ index: Int)
+        {
+            guard index < texts.count else { return }
+            DatabaseManager.shared.save(itemProvider: NSItemProvider(object: texts[index] as NSString), location: nil) { _ in insert(index + 1) }
+        }
+        DatabaseManager.shared.prepare { _ in DispatchQueue.main.async { insert(0) } }
+    }
+}
+#endif
 
 extension AppDelegate: UNUserNotificationCenterDelegate
 {

@@ -1,0 +1,56 @@
+name: Clip look check
+
+# MyClip をシミュレーターの iPhone Duo で開き、画面写真を枝 claude/clip-shots に置く。
+# 枝 claude/clip-sim に送ったときだけ動く。TestFlight には送らない。
+on:
+  push:
+    branches: [claude/clip-sim]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: clip-look
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - name: Select newest Xcode
+        run: |
+          newest=$(ls -d /Applications/Xcode_*.app | grep -E '/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -1 || true)
+          [ -z "$newest" ] || sudo xcode-select -s "$newest/Contents/Developer"
+          xcodebuild -version; which xcodegen || brew install xcodegen
+      - name: Boot iPhone Duo
+        run: |
+          UDID=$(xcrun simctl list devices available | grep "iPhone Duo" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
+          if [ -z "$UDID" ]; then
+            RT=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-27-[0-9]+' | tail -1)
+            UDID=$(xcrun simctl create ci-duo "iPhone Duo" "$RT")
+          fi
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build Clip for simulator
+        working-directory: apps/Clip
+        run: |
+          set -o pipefail
+          xcodebuild -project Clip.xcodeproj -scheme Clip -configuration Debug -destination "id=$UDID" -derivedDataPath sim IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee sim.log | grep -E "error:|BUILD" 
+          xcrun simctl install "$UDID" sim/Build/Products/Debug-iphonesimulator/Clip.app
+          xcrun simctl privacy "$UDID" grant location-always com.uki11.clip || true
+      - name: Run checks
+        working-directory: apps/Clip/UICheck
+        run: |
+          xcodegen generate
+          xcodebuild test -project UICheck.xcodeproj -scheme UICheck -destination "id=$UDID" -resultBundlePath r.xcresult CODE_SIGN_IDENTITY=- 2>&1 | tee test.log | grep -E "error:|FRAME|passed|failed" || true
+      - name: Publish screenshots
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          xcrun xcresulttool export attachments --path apps/Clip/UICheck/r.xcresult --output-path /tmp/out || true
+          grep -E "error:|FRAME|passed|failed" apps/Clip/UICheck/test.log > /tmp/out/result.txt || true
+          grep -E "error:|BUILD" apps/Clip/sim.log > /tmp/out/build.txt || true
+          cd /tmp/out && git init -q -b shots && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm shots
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots:claude/clip-shots

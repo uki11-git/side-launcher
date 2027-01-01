@@ -40,6 +40,13 @@ class HistoryViewController: UITableViewController
     private lazy var deleteButtonItem = UIBarButtonItem(image: UIImage(systemName: "trash"), style: .plain, target: self, action: #selector(HistoryViewController.deleteSelectedItems))
     private lazy var selectAllButtonItem = UIBarButtonItem(title: "すべて選択", style: .plain, target: self, action: #selector(HistoryViewController.selectAllItems))
     
+    private lazy var statusAreaTapRecognizer: UITapGestureRecognizer = {
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleStatusAreaTap(_:)))
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = self
+        return recognizer
+    }()
+    
     private lazy var dateComponentsFormatter: DateComponentsFormatter = {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .abbreviated
@@ -57,7 +64,7 @@ class HistoryViewController: UITableViewController
     }
     
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        return .lightContent
+        return .darkContent // 背景が明るい色なので、時計や電池は黒で表示する
     }
     
     override func viewDidLoad()
@@ -100,7 +107,8 @@ class HistoryViewController: UITableViewController
         {
             if #available(iOS 13.0, *)
             {
-                let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor.white]
+                let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor.clipInk]
+                navigationBar.tintColor = .clipInk
                 
                 let standardAppearance = navigationBar.standardAppearance
                 standardAppearance.configureWithOpaqueBackground()
@@ -138,6 +146,10 @@ class HistoryViewController: UITableViewController
         self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
         self.updateBarButtons()
         
+        #if targetEnvironment(simulator)
+        self.tableView.accessibilityIdentifier = "history"
+        #endif
+        
         self.startUpdating()
     }
     
@@ -146,6 +158,21 @@ class HistoryViewController: UITableViewController
         super.viewDidAppear(animated)
         
         self.becomeFirstResponder()
+        
+        // 自分用の追加: 選択中に、画面右端の時計や電池のあたりを押したら、選択を終える
+        if self.statusAreaTapRecognizer.view == nil
+        {
+            self.view.window?.addGestureRecognizer(self.statusAreaTapRecognizer)
+        }
+    }
+    
+    /// 時計や電池が上端にあるとき(開いた縦向きなど)は、iOS から「一番上まで戻る」の合図として届く
+    override func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool
+    {
+        guard self.tableView.isEditing else { return true }
+        
+        self.setSelecting(false)
+        return false
     }
     
     override func viewWillDisappear(_ animated: Bool)
@@ -369,15 +396,13 @@ private extension HistoryViewController
         
         let placeholderView = RSTPlaceholderView()
         placeholderView.textLabel.text = NSLocalizedString("No Clippings", comment: "")
-        placeholderView.textLabel.textColor = .white
+        placeholderView.textLabel.textColor = .clipInk
         placeholderView.detailTextLabel.text = NSLocalizedString("Items that you've copied to the clipboard will appear here.", comment: "")
-        placeholderView.detailTextLabel.textColor = .white
+        placeholderView.detailTextLabel.textColor = .clipInk
         
-        let vibrancyView = UIVisualEffectView(effect: UIVibrancyEffect(blurEffect: UIBlurEffect(style: .dark)))
-        vibrancyView.contentView.addSubview(placeholderView, pinningEdgesWith: .zero)
         
         let gradientView = self.makeGradientView()
-        gradientView.addSubview(vibrancyView, pinningEdgesWith: .zero)
+        gradientView.addSubview(placeholderView, pinningEdgesWith: .zero)
         dataSource.placeholderView = gradientView
         
         return dataSource
@@ -386,7 +411,7 @@ private extension HistoryViewController
     func makeGradientView() -> GradientView
     {
         let gradientView = GradientView()
-        gradientView.colors = [.clipLightPink, .clipPink]
+        gradientView.colors = [.clipLightPink, .clipTiffany]
         return gradientView
     }
     
@@ -651,7 +676,6 @@ private extension HistoryViewController
         {
             let count = self.tableView.indexPathsForSelectedRows?.count ?? 0
             self.deleteButtonItem.isEnabled = (count > 0)
-            self.deleteButtonItem.tintColor = .white
             self.navigationItem.rightBarButtonItems = [self.doneButtonItem, self.deleteButtonItem]
             self.navigationItem.leftBarButtonItem = self.selectAllButtonItem
             self.navigationItem.title = (count > 0) ? "\(count)件を選択" : "選択"
@@ -714,6 +738,12 @@ private extension HistoryViewController
         self.present(alertController, animated: true)
     }
     
+    @objc func handleStatusAreaTap(_ gestureRecognizer: UITapGestureRecognizer)
+    {
+        guard self.tableView.isEditing, self.presentedViewController == nil else { return }
+        self.setSelecting(false)
+    }
+    
     /// 長押しで、これまでのメニュー(Copy・Delete・Share)を出す
     @objc func handleLongPress(_ gestureRecognizer: UILongPressGestureRecognizer)
     {
@@ -731,5 +761,31 @@ extension HistoryViewController: UIPopoverPresentationControllerDelegate
     func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle
     {
         return .none
+    }
+}
+
+// 自分用の追加: 時計や電池のあたりを押したかどうかの判定
+extension HistoryViewController: UIGestureRecognizerDelegate
+{
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool
+    {
+        guard gestureRecognizer === self.statusAreaTapRecognizer else { return true }
+        guard self.tableView.isEditing, let window = gestureRecognizer.view else { return false }
+        
+        // 右端の列があるのは、閉じた状態と、開いた横向き
+        let inset = window.safeAreaInsets.right
+        guard inset >= 60 else { return false }
+        
+        let point = touch.location(in: window)
+        guard point.x >= window.bounds.width - inset, point.y < window.bounds.height * 0.4 else { return false }
+        
+        // 同じ列に並ぶ「完了」やごみ箱のボタンを押したときは、ボタンの動きを優先する
+        var view = touch.view
+        while let current = view
+        {
+            if current is UIControl { return false }
+            view = current.superview
+        }
+        return true
     }
 }

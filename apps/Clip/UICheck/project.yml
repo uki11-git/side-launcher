@@ -1,0 +1,17 @@
+# シミュレーターで MyClip を開いて、見た目と操作を確かめるための小さなプロジェクト(配布物には入らない)
+name: UICheck
+options: { bundleIdPrefix: com.uki11.uicheck, deploymentTarget: { iOS: "26.0" } }
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.uki11.uicheck.host } }
+  UICheck:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Host }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Host } }
+schemes:
+  UICheck: { build: { targets: { Host: all, UICheck: [test] } }, test: { targets: [UICheck] } }
