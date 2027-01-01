@@ -33,6 +33,13 @@ class HistoryViewController: UITableViewController
     private var fetchLimitSettingObservation: NSKeyValueObservation?
     private var cancellables = Set<AnyCancellable>()
     
+    // 自分用の追加: まとめて選んで削除するためのボタン
+    private var settingsButtonItem: UIBarButtonItem?
+    private lazy var selectButtonItem = UIBarButtonItem(image: UIImage(systemName: "checkmark.circle"), style: .plain, target: self, action: #selector(HistoryViewController.startSelecting))
+    private lazy var doneButtonItem = UIBarButtonItem(title: "完了", style: .done, target: self, action: #selector(HistoryViewController.finishSelecting))
+    private lazy var deleteButtonItem = UIBarButtonItem(image: UIImage(systemName: "trash"), style: .plain, target: self, action: #selector(HistoryViewController.deleteSelectedItems))
+    private lazy var selectAllButtonItem = UIBarButtonItem(title: "すべて選択", style: .plain, target: self, action: #selector(HistoryViewController.selectAllItems))
+    
     private lazy var dateComponentsFormatter: DateComponentsFormatter = {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .abbreviated
@@ -122,6 +129,14 @@ class HistoryViewController: UITableViewController
         }
         
         self.navigationController?.tabBarItem.image = UIImage(systemName: "list.bullet")
+        
+        // 自分用の追加: 選択ボタン、まとめて削除、長押しで従来のメニュー
+        self.settingsButtonItem = self.navigationItem.rightBarButtonItem
+        self.selectButtonItem.accessibilityLabel = "選択"
+        self.deleteButtonItem.accessibilityLabel = "選んだものを削除"
+        self.tableView.allowsMultipleSelectionDuringEditing = true
+        self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
+        self.updateBarButtons()
         
         self.startUpdating()
     }
@@ -249,6 +264,13 @@ private extension HistoryViewController
             let cell = cell as! ClippingTableViewCell
             cell.contentLabel.isHidden = false
             cell.contentImageView.isHidden = true
+            
+            // 自分用の追加: 選択中だけ、左の丸にチェックが入るようにする(背景は灰色にしない)
+            cell.selectionStyle = (self?.tableView.isEditing ?? false) ? .default : .none
+            if cell.multipleSelectionBackgroundView == nil
+            {
+                cell.multipleSelectionBackgroundView = UIView()
+            }
             
             self?.updateDate(for: cell, item: item)
             
@@ -600,6 +622,130 @@ extension HistoryViewController
     
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath)
     {
+        // 自分用の変更: 押したら、メニューを出さずにすぐコピーする。選択中は、選ぶだけ。
+        if tableView.isEditing
+        {
+            self.updateBarButtons()
+            return
+        }
+        
+        self.copyItem(at: indexPath)
+    }
+    
+    override func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath)
+    {
+        if tableView.isEditing
+        {
+            self.updateBarButtons()
+        }
+    }
+}
+
+// 自分用の追加: 押してコピー、選んでまとめて削除
+private extension HistoryViewController
+{
+    func copyItem(at indexPath: IndexPath)
+    {
+        let item = self.dataSource.item(at: indexPath)
+        UIPasteboard.general.copy(item)
+        
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        
+        // コピーできたことが分かるように、見出しを1秒だけ差し替えて、行を一瞬うすくする
+        guard let cell = self.tableView.cellForRow(at: indexPath) as? ClippingTableViewCell else { return }
+        cell.titleLabel.text = "コピーしました"
+        cell.clippingView.alpha = 0.5
+        UIView.animate(withDuration: 0.35) { cell.clippingView.alpha = 1.0 }
+        
+        let objectID = item.objectID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self = self,
+                  let item = try? DatabaseManager.shared.persistentContainer.viewContext.existingObject(with: objectID) as? PasteboardItem,
+                  let indexPath = self.dataSource.fetchedResultsController.indexPath(forObject: item),
+                  let cell = self.tableView.cellForRow(at: indexPath) as? ClippingTableViewCell
+            else { return }
+            
+            cell.titleLabel.text = item.preferredRepresentation?.type.localizedName ?? NSLocalizedString("Unknown", comment: "")
+        }
+    }
+    
+    func updateBarButtons()
+    {
+        if self.tableView.isEditing
+        {
+            let count = self.tableView.indexPathsForSelectedRows?.count ?? 0
+            self.deleteButtonItem.isEnabled = (count > 0)
+            self.deleteButtonItem.tintColor = .white
+            self.navigationItem.rightBarButtonItems = [self.doneButtonItem, self.deleteButtonItem]
+            self.navigationItem.leftBarButtonItem = self.selectAllButtonItem
+            self.navigationItem.title = (count > 0) ? "\(count)件を選択" : "選択"
+        }
+        else
+        {
+            self.navigationItem.rightBarButtonItems = [self.settingsButtonItem, self.selectButtonItem].compactMap { $0 }
+            self.navigationItem.leftBarButtonItem = nil
+            self.navigationItem.title = "Clip"
+        }
+    }
+    
+    func setSelecting(_ selecting: Bool)
+    {
+        self.tableView.setEditing(selecting, animated: true)
+        self.cachedHeights.removeAll()
+        self.tableView.reloadData()
+        self.updateBarButtons()
+    }
+    
+    @objc func startSelecting()
+    {
+        self.setSelecting(true)
+    }
+    
+    @objc func finishSelecting()
+    {
+        self.setSelecting(false)
+    }
+    
+    @objc func selectAllItems()
+    {
+        for section in 0 ..< self.tableView.numberOfSections
+        {
+            for row in 0 ..< self.tableView.numberOfRows(inSection: section)
+            {
+                self.tableView.selectRow(at: IndexPath(row: row, section: section), animated: false, scrollPosition: .none)
+            }
+        }
+        
+        self.updateBarButtons()
+    }
+    
+    @objc func deleteSelectedItems()
+    {
+        let items = (self.tableView.indexPathsForSelectedRows ?? []).map { self.dataSource.item(at: $0) }
+        guard !items.isEmpty else { return }
+        
+        let alertController = UIAlertController(title: "\(items.count)件を削除しますか?", message: nil, preferredStyle: .alert)
+        alertController.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
+        alertController.addAction(UIAlertAction(title: "削除", style: .destructive) { [weak self] _ in
+            // 1件ずつの削除と同じやり方(削除の印を付ける)。実際に消えるのは、アプリが裏に回ったとき。
+            for item in items
+            {
+                item.isMarkedForDeletion = true
+            }
+            
+            self?.setSelecting(false)
+        })
+        self.present(alertController, animated: true)
+    }
+    
+    /// 長押しで、これまでのメニュー(Copy・Delete・Share)を出す
+    @objc func handleLongPress(_ gestureRecognizer: UILongPressGestureRecognizer)
+    {
+        guard gestureRecognizer.state == .began, !self.tableView.isEditing else { return }
+        
+        let point = gestureRecognizer.location(in: self.tableView)
+        guard let indexPath = self.tableView.indexPathForRow(at: point) else { return }
+        
         self.showMenu(at: indexPath)
     }
 }

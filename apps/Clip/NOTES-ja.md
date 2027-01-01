@@ -30,3 +30,11 @@ Riley Testut さんが公開している Clip（https://github.com/rileytestut/C
 - 対処: `HistoryViewController.willEnterForeground` で、保存先からの読み直し・行の高さの再計算・一覧の描き直しを行うようにした。
 - 原因は特定できていない(裏で保存された行が、不完全な状態のまま一覧に入ったという推測)。
 - 追記(同日): 終了して開き直しても直らなかったので、上の推測は外れ。空の行は、書式付きの文字(リッチテキスト)として保存された項目で、表示用の変換が nil になっている可能性が高い。`PasteboardItemRepresentation.attributedStringValue` の種類判定を UTType に置き換え、一覧では書式なしの文字に切り替えて表示するようにした。
+
+## 自分用に足した操作(2027-01-01)
+
+`Clip/History/HistoryViewController.swift` に追加。元のコードには無い。
+
+- 行を押すと、メニューを出さずにすぐコピーする(見出しが1秒だけ「コピーしました」に変わる)
+- 右上に選択ボタン(丸にチェック)。押すと各行の左に選択の丸が出て、選んだものをまとめて削除できる。「すべて選択」もある
+- 行の長押しで、これまでのメニュー(Copy・Delete・Share)を出す
