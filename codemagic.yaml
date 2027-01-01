@@ -317,33 +317,51 @@ workflows:
           xcodegen generate
           xcodebuild test -project UICheck.xcodeproj -scheme UICheck -destination "id=$UDID" -resultBundlePath r.xcresult CODE_SIGN_IDENTITY=- > test.log 2>&1 || true
           grep -E "error:|FRAME|passed|failed" test.log || true
-      - name: Push screenshots
+      - name: "3 tests ran"
         ignore_failure: true
-        script: |
-          mkdir -p /tmp/out
-          xcrun xcresulttool export attachments --path apps/Clip/UICheck/r.xcresult --output-path /tmp/out || true
-          grep -E "error:|FRAME|passed|failed" apps/Clip/UICheck/test.log > /tmp/out/result.txt || true
-          url=$(git remote get-url origin)
-          cd /tmp/out && git init -q -b shots && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm shots
-          git push -q -f "$url" shots:claude/clip-shots
-      - name: Mark tests ran
+        script: grep -qE "Executed 3 tests" apps/Clip/UICheck/test.log
+      - name: "M_LIST ok"
         ignore_failure: true
-        script: grep -qE "Executed 1 test" apps/Clip/UICheck/test.log
-      - name: Mark list shows
+        script: '! grep -q M_LIST apps/Clip/UICheck/test.log'
+      - name: "M_ROWS7 ok"
         ignore_failure: true
-        script: '! grep -q "見本の履歴が出ない" apps/Clip/UICheck/test.log'
-      - name: Mark 7 or more rows visible
+        script: '! grep -q M_ROWS7 apps/Clip/UICheck/test.log'
+      - name: "M_ROWS8 ok"
         ignore_failure: true
-        script: '! grep -q "行が7件見えない" apps/Clip/UICheck/test.log'
-      - name: Mark select mode
+        script: '! grep -q M_ROWS8 apps/Clip/UICheck/test.log'
+      - name: "M_SELECT ok"
         ignore_failure: true
-        script: '! grep -q "選択モードに入らない" apps/Clip/UICheck/test.log'
-      - name: Mark clock tap ends select mode
+        script: '! grep -q M_SELECT apps/Clip/UICheck/test.log'
+      - name: "M_CLOCK ok"
         ignore_failure: true
-        script: '! grep -q "押しても選択モードのまま" apps/Clip/UICheck/test.log'
-      - name: Mark delete works
+        script: '! grep -q M_CLOCK apps/Clip/UICheck/test.log'
+      - name: "M_TRASHBUTTON ok"
         ignore_failure: true
-        script: '! grep -qE "削除の確認が出ない|削除されない" apps/Clip/UICheck/test.log'
+        script: '! grep -q M_TRASHBUTTON apps/Clip/UICheck/test.log'
+      - name: "M_TRASHENABLED ok"
+        ignore_failure: true
+        script: '! grep -q M_TRASHENABLED apps/Clip/UICheck/test.log'
+      - name: "M_ALERT ok"
+        ignore_failure: true
+        script: '! grep -q M_ALERT apps/Clip/UICheck/test.log'
+      - name: "M_DELETED ok"
+        ignore_failure: true
+        script: '! grep -q M_DELETED apps/Clip/UICheck/test.log'
+      - name: "debug touch in column"
+        ignore_failure: true
+        script: grep -q INCOLUMN /tmp/clip-debug.txt
+      - name: "debug inset 84"
+        ignore_failure: true
+        script: grep -q "inset=84" /tmp/clip-debug.txt
+      - name: "debug control hit"
+        ignore_failure: true
+        script: grep -q CONTROL /tmp/clip-debug.txt
+      - name: "debug scrolltotop helper"
+        ignore_failure: true
+        script: grep -q "SCROLLTOTOP helper=true" /tmp/clip-debug.txt
+      - name: "debug scrolltotop table"
+        ignore_failure: true
+        script: grep -q "SCROLLTOTOP helper=false" /tmp/clip-debug.txt
     artifacts:
       - apps/Clip/UICheck/r.xcresult
       - apps/Clip/UICheck/test.log

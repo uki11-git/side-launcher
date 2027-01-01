@@ -47,6 +47,42 @@ class HistoryViewController: UITableViewController
         return recognizer
     }()
     
+    /// 時計や電池を押したときの「一番上まで戻る」の合図を、選択中だけ受け取るための見えない部品。
+    /// 一覧がすでに一番上にあると合図が一覧に届かないので、少しだけずらした状態のものを別に置く。
+    private lazy var statusTapScrollView: UIScrollView = {
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.scrollsToTop = false
+        scrollView.isAccessibilityElement = false
+        scrollView.delegate = self
+        return scrollView
+    }()
+    
+    private func updateStatusTapScrollView()
+    {
+        guard let container = self.navigationController?.view else { return }
+        
+        if self.statusTapScrollView.superview == nil
+        {
+            container.insertSubview(self.statusTapScrollView, at: 0)
+        }
+        self.statusTapScrollView.frame = container.bounds
+        self.statusTapScrollView.contentSize = CGSize(width: container.bounds.width, height: container.bounds.height + 200)
+        self.statusTapScrollView.contentOffset = CGPoint(x: 0, y: 100)
+        
+        self.statusTapScrollView.scrollsToTop = self.tableView.isEditing
+        self.tableView.scrollsToTop = !self.tableView.isEditing
+    }
+    
+    private func debugLog(_ message: String)
+    {
+        #if targetEnvironment(simulator)
+        let url = URL(fileURLWithPath: "/tmp/clip-debug.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + message + "\n").write(to: url, atomically: true, encoding: .utf8)
+        #endif
+    }
+    
     private lazy var dateComponentsFormatter: DateComponentsFormatter = {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .abbreviated
@@ -169,6 +205,7 @@ class HistoryViewController: UITableViewController
     /// 時計や電池が上端にあるとき(開いた縦向きなど)は、iOS から「一番上まで戻る」の合図として届く
     override func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool
     {
+        self.debugLog("SCROLLTOTOP helper=\(scrollView === self.statusTapScrollView) editing=\(self.tableView.isEditing)")
         guard self.tableView.isEditing else { return true }
         
         self.setSelecting(false)
@@ -691,6 +728,7 @@ private extension HistoryViewController
     func setSelecting(_ selecting: Bool)
     {
         self.tableView.setEditing(selecting, animated: true)
+        self.updateStatusTapScrollView()
         self.cachedHeights.removeAll()
         self.tableView.reloadData()
         self.updateBarButtons()
@@ -774,16 +812,15 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         
         // 右端の列があるのは、閉じた状態と、開いた横向き
         let inset = window.safeAreaInsets.right
-        guard inset >= 60 else { return false }
-        
         let point = touch.location(in: window)
-        guard point.x >= window.bounds.width - inset, point.y < window.bounds.height * 0.4 else { return false }
+        self.debugLog("TOUCH x=\(Int(point.x)) y=\(Int(point.y)) inset=\(Int(inset)) w=\(Int(window.bounds.width)) view=\(touch.view.map { String(describing: type(of: $0)) } ?? "nil") \(point.x >= window.bounds.width - inset ? "INCOLUMN" : "")")
+        guard inset >= 60, point.x >= window.bounds.width - inset, point.y < window.bounds.height * 0.4 else { return false }
         
         // 同じ列に並ぶ「完了」やごみ箱のボタンを押したときは、ボタンの動きを優先する
         var view = touch.view
         while let current = view
         {
-            if current is UIControl { return false }
+            if current is UIControl { self.debugLog("CONTROL \(type(of: current))"); return false }
             view = current.superview
         }
         return true
