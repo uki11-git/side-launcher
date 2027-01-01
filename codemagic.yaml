@@ -8,14 +8,9 @@ workflows:
     max_build_duration: 30
     environment:
       xcode: latest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
-          source: true
-      cancel_previous_builds: true
+    # 2027-01-01: 自動では動かさない(Codemagic の画面から手動で開始したときだけ動く)。
+    # main に変更が入るたびの確認は GitHub(.github/workflows/build.yml)が受け持つ。
+    # Codemagic は、TestFlight へ送るビルドを待たせないために空けておく。
     scripts:
       - name: Show Xcode version
         script: xcodebuild -version

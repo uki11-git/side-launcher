@@ -1,8 +1,13 @@
 name: Build IPA
 
-# 手動で開始したときだけ動く(2027-01-01 に自動ビルドを停止)。
-# 普段のビルドは Codemagic が受け持つ。自動に戻すときは、on: の下に「push:」の行を足す。
+# main に変更が入るたびに、3つのアプリが組み立てられるかを確認する(署名なし)。
+# 2027-01-01 に役割を分けた: 組み立ての確認は GitHub、TestFlight への送信は Codemagic。
+# (Codemagic の無料プランは同時に1つしか動かせず、確認のビルドが送信を待たせていたため)
+# TestFlight 送信用の枝(claude/testflight-*)では動かさない。
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 # 同じブランチに新しい変更が入ったら、古い順番待ち・実行中のビルドは自動で取り消す
