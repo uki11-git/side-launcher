@@ -10,7 +10,7 @@ import UIKit
 /// 時計アプリを開くための実験で、タブ(アラームなど)までは指定できない。iOS の更新で使えなくなることがある。
 @MainActor
 enum AppOpener {
-    static let appPrefix = "app:"
+    nonisolated static let appPrefix = "app:"
 
     private static let spareURLs = [
         "com.uki11.clip": "myclip://",
