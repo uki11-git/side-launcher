@@ -1351,6 +1351,7 @@ final class CalendarStore {
         let base = asked ?? today
         shown = D.firstOfMonth(base)
         anchor = D.sunday(base)
+        weekRef = base
         dayAt = base
         view = first ?? .month
         previewTitle = nil

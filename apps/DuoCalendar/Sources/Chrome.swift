@@ -24,17 +24,26 @@ struct TopBar: View {
                 store.present(.picker)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(monthText)
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(theme.ink.su)
+                    // いちばん幅の広い「12月」のぶんの場所をいつも取っておき、右にそろえる。
+                    // 月が変わっても「月」の字と年の位置が動かず、数字だけが回る
+                    Text("12月")
+                        .hidden()
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .trailing) {
+                            Text(monthText)
+                                .foregroundStyle(theme.ink.su)
+                                .fixedSize()
+                                .contentTransition(.numericText(value: Double(p.y * 12 + p.m)))
+                        }
+                        .font(.system(size: 30, weight: .bold).monospacedDigit())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .contentTransition(.numericText())
+                        .fixedSize()
                     if !(showSwitcher && narrow) {
                         Text(D.yearLabel(p.y))
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.system(size: 16, weight: .medium).monospacedDigit())
                             .foregroundStyle(theme.sub.su)
                             .lineLimit(1)
+                            .contentTransition(.numericText(value: Double(p.y)))
                     }
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .bold))
@@ -64,7 +73,7 @@ struct TopBar: View {
         .padding(.leading, 12)
         .padding(.trailing, 10)
         .frame(height: 52)
-        .animation(.snappy(duration: 0.25), value: p.m)
+        .animation(.snappy(duration: 0.25), value: p.y * 12 + p.m)
     }
 }
 
