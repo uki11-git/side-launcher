@@ -22,6 +22,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
         guard let _ = (scene as? UIWindowScene) else { return }
         
+        // 自分用の追加: 一覧の画面に、右端の列(ランチャー)を重ねる
+        if #available(iOS 26.0, *),
+           let window = self.window,
+           let navigationController = window.rootViewController as? UINavigationController,
+           let historyViewController = navigationController.viewControllers.first as? HistoryViewController
+        {
+            window.rootViewController = nil
+            window.rootViewController = LauncherContainerViewController(content: navigationController, history: historyViewController)
+        }
+        
         if let context = connectionOptions.urlContexts.first
         {
             self.open(context)

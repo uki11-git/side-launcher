@@ -58,6 +58,13 @@
 		BFEF44AE2398693300095A92 /* ForwardingNavigationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */; };
 		BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF9E4922555F4F40052B1B2 /* LocationManager.swift */; };
 		D5D375192BAB4DF800213D84 /* UNNotification+Keys.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D375182BAB4DF800213D84 /* UNNotification+Keys.swift */; };
+		C11B0A012D00000000000001 /* AppOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F012D00000000000001 /* AppOpener.swift */; };
+		C11B0A022D00000000000001 /* LauncherContainerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F022D00000000000001 /* LauncherContainerViewController.swift */; };
+		C11B0A032D00000000000001 /* LauncherDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F032D00000000000001 /* LauncherDial.swift */; };
+		C11B0A042D00000000000001 /* LauncherLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F042D00000000000001 /* LauncherLayout.swift */; };
+		C11B0A052D00000000000001 /* LauncherOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F052D00000000000001 /* LauncherOverlay.swift */; };
+		C11B0A062D00000000000001 /* LauncherSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F062D00000000000001 /* LauncherSettings.swift */; };
+		C11B0A072D00000000000001 /* LauncherStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F072D00000000000001 /* LauncherStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -203,6 +210,13 @@
 		BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ForwardingNavigationController.swift; sourceTree = "<group>"; };
 		BFF9E4922555F4F40052B1B2 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
 		D5D375182BAB4DF800213D84 /* UNNotification+Keys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UNNotification+Keys.swift"; sourceTree = "<group>"; };
+		C11B0F012D00000000000001 /* AppOpener.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppOpener.swift; sourceTree = "<group>"; };
+		C11B0F022D00000000000001 /* LauncherContainerViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherContainerViewController.swift; sourceTree = "<group>"; };
+		C11B0F032D00000000000001 /* LauncherDial.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherDial.swift; sourceTree = "<group>"; };
+		C11B0F042D00000000000001 /* LauncherLayout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherLayout.swift; sourceTree = "<group>"; };
+		C11B0F052D00000000000001 /* LauncherOverlay.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherOverlay.swift; sourceTree = "<group>"; };
+		C11B0F062D00000000000001 /* LauncherSettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherSettings.swift; sourceTree = "<group>"; };
+		C11B0F072D00000000000001 /* LauncherStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -406,6 +420,7 @@
 				BFA714B922C53F1700EE7236 /* ApplicationMonitor.swift */,
 				BFC1F3A022AF0D0E003AC21A /* Main.storyboard */,
 				BFAC49D722B2EF170011E7C4 /* History */,
+				C11B0E002D00000000000001 /* Launcher */,
 				BF0BDE6622B4871400E1419D /* Settings */,
 				BF1D5D4122B083210062F474 /* Pasteboard */,
 				BFDB5B2322EF8F9600F74113 /* Components */,
@@ -473,6 +488,20 @@
 				BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */,
 			);
 			path = Components;
+			sourceTree = "<group>";
+		};
+		C11B0E002D00000000000001 /* Launcher */ = {
+			isa = PBXGroup;
+			children = (
+				C11B0F012D00000000000001 /* AppOpener.swift */,
+				C11B0F022D00000000000001 /* LauncherContainerViewController.swift */,
+				C11B0F032D00000000000001 /* LauncherDial.swift */,
+				C11B0F042D00000000000001 /* LauncherLayout.swift */,
+				C11B0F052D00000000000001 /* LauncherOverlay.swift */,
+				C11B0F062D00000000000001 /* LauncherSettings.swift */,
+				C11B0F072D00000000000001 /* LauncherStore.swift */,
+			);
+			path = Launcher;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -715,6 +744,13 @@
 				BF0BDE5622B456A600E1419D /* PasteboardItem+ActivityItemSource.swift in Sources */,
 				BFAC49D522B2EDB20011E7C4 /* ClippingTableViewCell.swift in Sources */,
 				BFAD2C4A257AD4D600FF9532 /* PublishedPipeline.swift in Sources */,
+				C11B0A012D00000000000001 /* AppOpener.swift in Sources */,
+				C11B0A022D00000000000001 /* LauncherContainerViewController.swift in Sources */,
+				C11B0A032D00000000000001 /* LauncherDial.swift in Sources */,
+				C11B0A042D00000000000001 /* LauncherLayout.swift in Sources */,
+				C11B0A052D00000000000001 /* LauncherOverlay.swift in Sources */,
+				C11B0A062D00000000000001 /* LauncherSettings.swift in Sources */,
+				C11B0A072D00000000000001 /* LauncherStore.swift in Sources */,
 				BF0BDE5A22B4771300E1419D /* SettingsViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -942,7 +978,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -999,7 +1035,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;

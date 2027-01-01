@@ -38,6 +38,20 @@ class HistoryViewController: UITableViewController
     private lazy var deleteButtonItem = UIBarButtonItem(image: UIImage(systemName: "trash"), style: .plain, target: self, action: #selector(HistoryViewController.deleteSelectedItems))
     private lazy var selectAllButtonItem = UIBarButtonItem(title: "すべて選択", style: .plain, target: self, action: #selector(HistoryViewController.selectAllItems))
     
+    // 自分用の追加: 右端の列(ランチャー)と組み合わせるときの状態。LauncherContainerViewController が設定する
+    /// true なら、選択と設定のボタンは列のほうに出すので、ここでは出さない
+    var usesLauncher = false {
+        didSet { if self.isViewLoaded { self.updateBarButtons() } }
+    }
+    /// 選択を始めた・終えたことを知らせる
+    var selectionChanged: ((Bool) -> Void)?
+    /// 画面を黒ベースにするか
+    var isBlackTheme = false {
+        didSet { if self.isViewLoaded, self.isBlackTheme != oldValue { self.applyTheme() } }
+    }
+    private let gradientViews = NSHashTable<GradientView>.weakObjects()
+    private weak var placeholderView: RSTPlaceholderView?
+    
     private weak var copiedMessageView: UIView?
     private let copyFeedbackGenerator = UINotificationFeedbackGenerator()
     
@@ -74,7 +88,8 @@ class HistoryViewController: UITableViewController
     }
     
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        return .darkContent // 背景が明るい色なので、時計や電池は黒で表示する
+        // 背景が明るい色のときは、時計や電池を黒で表示する
+        return self.isBlackTheme ? .lightContent : .darkContent
     }
     
     override func viewDidLoad()
@@ -119,20 +134,7 @@ class HistoryViewController: UITableViewController
         {
             if #available(iOS 13.0, *)
             {
-                let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor.clipInk]
-                navigationBar.tintColor = .clipInk
-                
-                let standardAppearance = navigationBar.standardAppearance
-                standardAppearance.configureWithOpaqueBackground()
-                standardAppearance.backgroundColor = .clipLightPink
-                standardAppearance.titleTextAttributes = attributes
-                standardAppearance.largeTitleTextAttributes = attributes
-                standardAppearance.shadowImage = nil
-                
-                let scrollEdgeAppearance = navigationBar.scrollEdgeAppearance
-                scrollEdgeAppearance?.configureWithTransparentBackground()
-                scrollEdgeAppearance?.titleTextAttributes = attributes
-                scrollEdgeAppearance?.largeTitleTextAttributes = attributes
+                self.applyNavigationBarColors()
             }
             else
             {
@@ -150,6 +152,7 @@ class HistoryViewController: UITableViewController
         self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
         self.tableView.addGestureRecognizer(self.copyTapRecognizer)
         self.updateBarButtons()
+        self.applyTheme()
         
         #if targetEnvironment(simulator)
         self.tableView.accessibilityIdentifier = "history"
@@ -303,6 +306,7 @@ private extension HistoryViewController
             let cell = cell as! ClippingTableViewCell
             cell.contentLabel.isHidden = false
             cell.contentImageView.isHidden = true
+            cell.setBlackTheme(self?.isBlackTheme ?? false)
             
             // 自分用の追加: 選択中だけ、左の丸にチェックが入るようにする(背景は灰色にしない)
             cell.selectionStyle = (self?.tableView.isEditing ?? false) ? .default : .none
@@ -398,10 +402,10 @@ private extension HistoryViewController
         
         let placeholderView = RSTPlaceholderView()
         placeholderView.textLabel.text = NSLocalizedString("No Clippings", comment: "")
-        placeholderView.textLabel.textColor = .clipInk
+        placeholderView.textLabel.textColor = self.isBlackTheme ? .white : .clipInk
         placeholderView.detailTextLabel.text = NSLocalizedString("Items that you've copied to the clipboard will appear here.", comment: "")
-        placeholderView.detailTextLabel.textColor = .clipInk
-        
+        placeholderView.detailTextLabel.textColor = self.isBlackTheme ? .white : .clipInk
+        self.placeholderView = placeholderView
         
         let gradientView = self.makeGradientView()
         gradientView.addSubview(placeholderView, pinningEdgesWith: .zero)
@@ -413,8 +417,56 @@ private extension HistoryViewController
     func makeGradientView() -> GradientView
     {
         let gradientView = GradientView()
-        gradientView.colors = [.clipLightPink, .clipTiffany]
+        gradientView.colors = self.backgroundColors
+        self.gradientViews.add(gradientView)
         return gradientView
+    }
+    
+    var backgroundColors: [UIColor]
+    {
+        return self.isBlackTheme ? [.black, .black] : [.clipLightPink, .clipTiffany]
+    }
+    
+    /// 自分用の追加: 画面の色(ティファニーブルーか黒)を、背景・見出し・行に反映する
+    func applyTheme()
+    {
+        for gradientView in self.gradientViews.allObjects
+        {
+            gradientView.colors = self.backgroundColors
+        }
+        
+        let ink: UIColor = self.isBlackTheme ? .white : .clipInk
+        self.placeholderView?.textLabel.textColor = ink
+        self.placeholderView?.detailTextLabel.textColor = ink
+        
+        self.applyNavigationBarColors()
+        self.tableView.reloadData()
+        self.setNeedsStatusBarAppearanceUpdate()
+    }
+    
+    func applyNavigationBarColors()
+    {
+        guard let navigationBar = self.navigationController?.navigationBar else { return }
+        
+        let ink: UIColor = self.isBlackTheme ? .white : .clipInk
+        let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: ink]
+        navigationBar.tintColor = ink
+        
+        let standardAppearance = navigationBar.standardAppearance
+        standardAppearance.configureWithOpaqueBackground()
+        standardAppearance.backgroundColor = self.isBlackTheme ? .black : .clipLightPink
+        standardAppearance.titleTextAttributes = attributes
+        standardAppearance.largeTitleTextAttributes = attributes
+        standardAppearance.shadowImage = nil
+        navigationBar.standardAppearance = standardAppearance
+        
+        if let scrollEdgeAppearance = navigationBar.scrollEdgeAppearance
+        {
+            scrollEdgeAppearance.configureWithTransparentBackground()
+            scrollEdgeAppearance.titleTextAttributes = attributes
+            scrollEdgeAppearance.largeTitleTextAttributes = attributes
+            navigationBar.scrollEdgeAppearance = scrollEdgeAppearance
+        }
     }
     
     func updateDataSource()
@@ -621,12 +673,12 @@ private extension HistoryViewController
         self.copiedMessageView?.removeFromSuperview() // 続けて押したときは、出し直す
         
         let imageView = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold)))
-        imageView.tintColor = .white
+        imageView.tintColor = self.isBlackTheme ? .black : .white
         
         let label = UILabel()
         label.text = "コピーしました"
         label.font = .systemFont(ofSize: 18, weight: .semibold)
-        label.textColor = .white
+        label.textColor = self.isBlackTheme ? .black : .white
         
         let stackView = UIStackView(arrangedSubviews: [imageView, label])
         stackView.axis = .vertical
@@ -635,7 +687,7 @@ private extension HistoryViewController
         stackView.translatesAutoresizingMaskIntoConstraints = false
         
         let messageView = UIView()
-        messageView.backgroundColor = .clipInk
+        messageView.backgroundColor = self.isBlackTheme ? .clipTiffany : .clipInk
         messageView.layer.cornerRadius = 18
         messageView.isUserInteractionEnabled = false
         messageView.translatesAutoresizingMaskIntoConstraints = false
@@ -677,7 +729,7 @@ private extension HistoryViewController
         }
         else
         {
-            self.navigationItem.rightBarButtonItems = [self.settingsButtonItem, self.selectButtonItem].compactMap { $0 }
+            self.navigationItem.rightBarButtonItems = self.usesLauncher ? [] : [self.settingsButtonItem, self.selectButtonItem].compactMap { $0 }
             self.navigationItem.leftBarButtonItem = nil
             self.navigationItem.title = "MyClip"
         }
@@ -685,6 +737,7 @@ private extension HistoryViewController
     
     func setSelecting(_ selecting: Bool)
     {
+        self.selectionChanged?(selecting)
         self.tableView.setEditing(selecting, animated: true)
         self.cachedHeights.removeAll()
         self.tableView.reloadData()
@@ -745,6 +798,15 @@ private extension HistoryViewController
         guard let indexPath = self.tableView.indexPathForRow(at: point) else { return }
         
         self.showMenu(at: indexPath)
+    }
+}
+
+extension HistoryViewController
+{
+    /// 右端の列の「選択」から呼ぶ
+    func beginSelecting()
+    {
+        self.startSelecting()
     }
 }
 
