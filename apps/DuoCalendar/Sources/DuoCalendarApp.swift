@@ -219,8 +219,8 @@ struct MainLayout: View {
             // その日の予定を、この列の幅に収めて下から出す
             DaySheetAnchor(
                 store: store,
-                on: store.panel != nil && !store.isWide,
-                detail: store.panel?.eventKey != nil,
+                panel: store.panel,
+                wide: store.isWide,
                 covered: store.modal != nil,
                 style: sheetStyle)
         }

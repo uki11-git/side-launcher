@@ -49,8 +49,11 @@ struct DaySheetContent: View {
 
 /// シートを出す・閉じる・高さを決める役
 final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
+    // 止まる高さ。1 回はらえば閉じるよう、ふだんは 1 か所だけにする。
+    // 一覧が画面の半分に入りきらない日だけ、広げた高さ(high)を足す
     private static let low = UISheetPresentationController.Detent.Identifier("low")
     private static let high = UISheetPresentationController.Detent.Identifier("high")
+    private static let detail = UISheetPresentationController.Detent.Identifier("detail")
 
     private let store: CalendarStore
     private var window: DaySheetWindow?
@@ -59,7 +62,8 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
 
     // 画面から受け取る、いまの様子
     private var on = false
-    private var showingDetail = false
+    private var panel: PanelState?
+    private var showingDetail: Bool { panel?.eventKey != nil }
     private var covered = false
     private var style: UIUserInterfaceStyle = .unspecified
     private var frame: CGRect = .zero
@@ -71,6 +75,7 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     private var listHeight: CGFloat?
     private var detailHeight: CGFloat?
     private var refreshQueued = false
+    private var currentDetents: [UISheetPresentationController.Detent.Identifier] = []
 
     init(store: CalendarStore) {
         self.store = store
@@ -78,18 +83,23 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
 
     // MARK: 画面から
 
-    func update(on: Bool, detail: Bool, covered: Bool, style: UIUserInterfaceStyle) {
-        let detailChanged = detail != showingDetail
-        self.on = on
-        showingDetail = detail
+    func update(panel: PanelState?, wide: Bool, covered: Bool, style: UIUserInterfaceStyle) {
+        let wasDetail = showingDetail
+        let changed = panel != self.panel
+        on = panel != nil && !wide
+        if let value = panel {
+            self.panel = value
+        }
         self.covered = covered
         self.style = style
         window?.overrideUserInterfaceStyle = style
         fade()
-        sync()
-        if on && detailChanged {
-            refresh(select: true)
+        if on && changed && window != nil && !closing {
+            // 新しい中身の高さを先に測り、1 回の動きで合わせる
+            premeasure()
+            refresh(select: wasDetail != showingDetail)
         }
+        sync()
     }
 
     /// カレンダーの列の場所(ウインドウの中での座標)が変わった
@@ -139,6 +149,7 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         guard let scene = scene, frame.width > 0, frame.height > 0 else { return }
         listHeight = nil
         detailHeight = nil
+        premeasure()
         let window = DaySheetWindow(windowScene: scene)
         window.frame = frame
         window.backgroundColor = .clear
@@ -159,9 +170,7 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         if let sheet = controller.sheetPresentationController {
             sheet.delegate = self
             sheet.prefersGrabberVisible = true
-            sheet.largestUndimmedDetentIdentifier = DaySheetHost.high
-            sheet.detents = makeDetents()
-            sheet.selectedDetentIdentifier = showingDetail ? DaySheetHost.high : DaySheetHost.low
+            apply(to: sheet, select: true)
         }
         sheetController = controller
         fade()
@@ -185,40 +194,77 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         window?.isHidden = true
         window = nil
         sheetController = nil
+        currentDetents = []
         // 閉じている間に、また日付が押されていたら出し直す
         sync()
     }
 
     // MARK: 高さ
 
-    private func estimate() -> CGFloat {
-        guard let day = store.panel?.day else { return 70 }
-        let count = store.eventsOn(day).count
-        return count == 0 ? 70 : CGFloat(count) * CGFloat(store.settings.sheet) * 2.8 + 12
+    /// 使える高さ(時計や電池・ホームバーのぶんを除く)
+    private var limit: CGFloat {
+        let insets = window?.safeAreaInsets ?? .zero
+        return max(200, frame.height - insets.top - insets.bottom)
     }
 
-    private func lowHeight(_ limit: CGFloat) -> CGFloat {
+    /// 出す前に中身の高さを測っておく。出してから測ると、いったん出たあとに高さが変わり、2 段階に見えるため
+    private func premeasure() {
+        guard let panel = panel, frame.width > 0 else { return }
+        let width = frame.width
+        headerHeight = size(PanelHeader(day: panel.day, inSheet: true), width: width)
+        if let key = panel.eventKey {
+            if let event = store.event(key) {
+                detailHeight = size(EventDetailView(event: event, measuring: true), width: width)
+            }
+        } else {
+            listHeight = max(listHeight ?? 0, size(DayListContent(day: panel.day), width: width))
+        }
+    }
+
+    private func size<V: View>(_ view: V, width: CGFloat) -> CGFloat {
+        let probe = UIHostingController(rootView: view.environment(store).frame(width: width))
+        probe.safeAreaRegions = []
+        return probe.sizeThatFits(in: CGSize(width: width, height: 10000)).height
+    }
+
+    /// 一覧を全部出すのに要る高さ
+    private var listWanted: CGFloat {
         let footer: CGFloat = store.hasRail ? 0 : 64
-        let wanted = headerHeight + (listHeight ?? estimate()) + footer
-        return min(max(wanted, 130), limit * 0.5).rounded()
+        return max(130, headerHeight + (listHeight ?? 70) + footer)
     }
 
-    private func highHeight(_ limit: CGFloat) -> CGFloat {
-        let footer: CGFloat = store.hasRail ? 0 : 64
-        let list = headerHeight + (listHeight ?? estimate()) + footer
-        let wanted = showingDetail ? headerHeight + (detailHeight ?? limit) : list
-        return max(lowHeight(limit), min(wanted, limit * 0.76)).rounded()
+    private func height(_ id: UISheetPresentationController.Detent.Identifier, limit: CGFloat) -> CGFloat {
+        switch id {
+        case DaySheetHost.detail:
+            return min(headerHeight + (detailHeight ?? limit), limit * 0.76).rounded()
+        case DaySheetHost.high:
+            return min(listWanted, limit * 0.76).rounded()
+        default:
+            return min(listWanted, limit * 0.5).rounded()
+        }
     }
 
-    private func makeDetents() -> [UISheetPresentationController.Detent] {
-        [
-            .custom(identifier: DaySheetHost.low) { [weak self] context in
-                self?.lowHeight(context.maximumDetentValue)
-            },
-            .custom(identifier: DaySheetHost.high) { [weak self] context in
-                self?.highHeight(context.maximumDetentValue)
-            },
-        ]
+    /// いまの中身に合う、止まる高さの並び
+    private var wantedDetents: [UISheetPresentationController.Detent.Identifier] {
+        if showingDetail { return [DaySheetHost.detail] }
+        return listWanted > limit * 0.5 + 24 ? [DaySheetHost.low, DaySheetHost.high] : [DaySheetHost.low]
+    }
+
+    private func apply(to sheet: UISheetPresentationController, select: Bool) {
+        let ids = wantedDetents
+        if ids != currentDetents {
+            currentDetents = ids
+            sheet.detents = ids.map { id in
+                .custom(identifier: id) { [weak self] context in
+                    self?.height(id, limit: context.maximumDetentValue)
+                }
+            }
+            sheet.largestUndimmedDetentIdentifier = ids.last
+        } else {
+            sheet.invalidateDetents()
+        }
+        if let now = sheet.selectedDetentIdentifier, ids.contains(now), !select { return }
+        sheet.selectedDetentIdentifier = ids.first
     }
 
     private func measured(header: CGFloat) {
@@ -253,10 +299,7 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     private func refresh(select: Bool) {
         guard !closing, let sheet = sheetController?.sheetPresentationController else { return }
         sheet.animateChanges {
-            sheet.invalidateDetents()
-            if select {
-                sheet.selectedDetentIdentifier = showingDetail ? DaySheetHost.high : DaySheetHost.low
-            }
+            apply(to: sheet, select: select)
         }
         reportCover()
     }
@@ -264,9 +307,8 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     /// 隠している高さを知らせる(月表示が、選んだ週をずらして見せるのに使う)
     private func reportCover() {
         guard let window = window else { return }
-        let limit = window.bounds.height - window.safeAreaInsets.top - window.safeAreaInsets.bottom
-        let high = sheetController?.sheetPresentationController?.selectedDetentIdentifier == DaySheetHost.high
-        let height = high ? highHeight(limit) : lowHeight(limit)
+        let id = sheetController?.sheetPresentationController?.selectedDetentIdentifier ?? currentDetents.first ?? DaySheetHost.low
+        let height = self.height(id, limit: limit)
         store.setPanelCover(height + window.safeAreaInsets.bottom + 8)
     }
 
@@ -287,8 +329,8 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
 /// カレンダーの列の場所を測り、シートに伝えるための、見えない部品
 struct DaySheetAnchor: UIViewRepresentable {
     let store: CalendarStore
-    let on: Bool
-    let detail: Bool
+    let panel: PanelState?
+    let wide: Bool
     let covered: Bool
     let style: UIUserInterfaceStyle
 
@@ -333,9 +375,9 @@ struct DaySheetAnchor: UIViewRepresentable {
 
     func updateUIView(_ view: AnchorView, context: Context) {
         let host = context.coordinator
-        let (on, detail, covered, style) = (self.on, self.detail, self.covered, self.style)
+        let (panel, wide, covered, style) = (self.panel, self.wide, self.covered, self.style)
         DispatchQueue.main.async {
-            host.update(on: on, detail: detail, covered: covered, style: style)
+            host.update(panel: panel, wide: wide, covered: covered, style: style)
         }
     }
 

@@ -104,6 +104,18 @@ final class DaySheetUITests: XCTestCase {
         }
     }
 
+    /// 予定の詳細を出しているとき、途中で止まらずに 1 回で閉じるか
+    func test9DetailClosesOnce() {
+        openSheet()
+        app.buttons.containing(NSPredicate(format: "label CONTAINS '見本'")).firstMatch.tap()
+        sleep(2)
+        shot("detail")
+        let from = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 320)))
+        sleep(2)
+        XCTAssertFalse(title.exists)
+    }
+
     /// ＋で入力画面が手前に出て、閉じるとシートが戻るか
     func test8Form() {
         openSheet()

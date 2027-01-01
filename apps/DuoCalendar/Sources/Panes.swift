@@ -393,6 +393,12 @@ struct ListPane: View {
     }
 }
 
+/// リストの 1 行(日付と予定の組)
+struct ListRowItem: Identifiable {
+    let id: String
+    let event: CalEvent
+}
+
 struct ListDayRows: View {
     @Environment(CalendarStore.self) private var store
     let item: ListDay
@@ -407,7 +413,10 @@ struct ListDayRows: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
         } else {
-            ForEach(item.events) { e in
+            // 日をまたぐ予定は、何日ぶんも同じものが並ぶ。予定の番号だけで見分けると iOS が同じ行と取り違えて
+            // 消してしまうので、日付と組み合わせた番号にする
+            ForEach(item.events.map { ListRowItem(id: "\(D.key(item.day))-" + $0.key, event: $0) }) { row in
+                let e = row.event
                 Button {
                     store.openDay(item.day, key: e.key)
                 } label: {

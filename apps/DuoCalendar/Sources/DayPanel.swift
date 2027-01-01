@@ -128,37 +128,47 @@ struct PanelBody: View {
 
 // MARK: - その日の予定の一覧
 
+/// 一覧の中身(スクロールする箱に入れる前のもの。シートを出す前に高さを測るのにも使う)
+struct DayListContent: View {
+    @Environment(CalendarStore.self) private var store
+    let day: Date
+
+    var body: some View {
+        let list = store.eventsOn(day)
+        let fontSize = CGFloat(store.settings.sheet)
+        VStack(spacing: 0) {
+            if list.isEmpty {
+                Text("予定はありません")
+                    .font(.system(size: fontSize * 0.93))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 26)
+                    .padding(.bottom, 18)
+            }
+            ForEach(list) { e in
+                Divider()
+                Button {
+                    store.showDetail(e.key)
+                } label: {
+                    EventRow(event: e, day: day, fontSize: fontSize)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
+    }
+}
+
 struct DayListView: View {
     @Environment(CalendarStore.self) private var store
     let day: Date
     var onHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
-        let list = store.eventsOn(day)
-        let fontSize = CGFloat(store.settings.sheet)
         ScrollView {
-            VStack(spacing: 0) {
-                if list.isEmpty {
-                    Text("予定はありません")
-                        .font(.system(size: fontSize * 0.93))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 26)
-                        .padding(.bottom, 18)
-                }
-                ForEach(list) { e in
-                    Divider()
-                    Button {
-                        store.showDetail(e.key)
-                    } label: {
-                        EventRow(event: e, day: day, fontSize: fontSize)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { onHeight($0) })
+            DayListContent(day: day)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { onHeight($0) })
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
@@ -196,6 +206,8 @@ struct EventDetailView: View {
     @Environment(CalendarStore.self) private var store
     let event: CalEvent
     var onHeight: (CGFloat) -> Void = { _ in }
+    /// 高さを測るためだけに作るか(スクロールする箱に入れない)
+    var measuring: Bool = false
     @State private var confirmDelete = false
     @State private var askScope = false
     @State private var busy = false
@@ -212,51 +224,63 @@ struct EventDetailView: View {
     }
 
     var body: some View {
+        if measuring {
+            content
+        } else {
+            scrolling
+        }
+    }
+
+    private var content: some View {
         let fontSize = CGFloat(store.settings.sheet)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Button {
-                    store.showList()
-                } label: {
-                    Label("一覧に戻る", systemImage: "chevron.left")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(Color.primary.opacity(0.08), in: Capsule())
-                        .contentShape(Capsule())
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                store.showList()
+            } label: {
+                Label("一覧に戻る", systemImage: "chevron.left")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 12)
+
+            Text(event.title)
+                .font(.system(size: fontSize * 1.45, weight: .bold))
+                .multilineTextAlignment(.leading)
+                .padding(.leading, 17)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(event.color.su)
+                        .frame(width: 5)
                 }
-                .buttonStyle(.plain)
                 .padding(.bottom, 12)
 
-                Text(event.title)
-                    .font(.system(size: fontSize * 1.45, weight: .bold))
-                    .multilineTextAlignment(.leading)
-                    .padding(.leading, 17)
-                    .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(event.color.su)
-                            .frame(width: 5)
-                    }
-                    .padding(.bottom, 12)
-
-                row("日付", whenText, fontSize)
-                row("時刻", timeText, fontSize)
-                row("繰り返し", store.repeatLabel(event), fontSize)
-                calendarRow(fontSize)
-                if !event.place.isEmpty {
-                    row("場所", event.place, fontSize)
-                }
-                if !event.memo.isEmpty {
-                    row("メモ", event.memo, fontSize)
-                }
-
-                buttons
-                    .padding(.top, 16)
+            row("日付", whenText, fontSize)
+            row("時刻", timeText, fontSize)
+            row("繰り返し", store.repeatLabel(event), fontSize)
+            calendarRow(fontSize)
+            if !event.place.isEmpty {
+                row("場所", event.place, fontSize)
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 24)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { onHeight($0) })
+            if !event.memo.isEmpty {
+                row("メモ", event.memo, fontSize)
+            }
+
+            buttons
+                .padding(.top, 16)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 24)
+    }
+
+    private var scrolling: some View {
+        ScrollView {
+            content
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { onHeight($0) })
         }
         .scrollBounceBehavior(.basedOnSize)
         .disabled(busy)
