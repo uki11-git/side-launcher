@@ -9,6 +9,7 @@
 import UIKit
 import CoreData
 import MobileCoreServices
+import UniformTypeIdentifiers
 
 extension PasteboardItemRepresentation
 {
@@ -240,16 +241,14 @@ public extension PasteboardItemRepresentation
     var attributedStringValue: NSAttributedString? {
         let type: NSAttributedString.DocumentType
         
-        switch self.uti
-        {
-        case let uti as CFString where UTTypeConformsTo(uti, kUTTypeRTF): type = .rtf
-        case let uti as CFString where UTTypeConformsTo(uti, kUTTypeHTML): type = .html
-            
-        case let uti as CFString where UTTypeConformsTo(uti, kUTTypeRTFD): type = .rtfd
-        case let uti as CFString where UTTypeConformsTo(uti, kUTTypeFlatRTFD): type = .rtfd
-            
-        default: return nil
-        }
+        // 自分用の変更: 種類の判定を、新しい書き方(UTType)に置き換えた。
+        // 元の書き方(String を CFString として照合)だと、新しい開発ツールでは当てはまらず、常に nil になることがあるため。
+        guard let utType = UTType(self.uti) else { return nil }
+        
+        if utType.conforms(to: .rtf) { type = .rtf }
+        else if utType.conforms(to: .html) { type = .html }
+        else if utType.conforms(to: .rtfd) || utType.conforms(to: .flatRTFD) { type = .rtfd }
+        else { return nil }
         
         guard let data = self.data ?? self.string?.data(using: .utf8) else { return nil }
         

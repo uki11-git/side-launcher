@@ -270,7 +270,21 @@ private extension HistoryViewController
                         let codes = string.unicodeScalars.prefix(6).map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
                         cell.contentLabel.text = "(表示できる文字なし: \(string.unicodeScalars.count)文字 \(codes))"
                     }
-                case .attributedText: cell.contentLabel.text = representation.attributedStringValue?.string
+                case .attributedText:
+                    // 自分用の追加: 書式付きの文字を表示用に変換できなかったときは、同じ項目の書式なしの文字を出す。
+                    // それも無ければ、何が入っているかを表示する(原因調査用)
+                    if let string = representation.attributedStringValue?.string, !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    {
+                        cell.contentLabel.text = string
+                    }
+                    else if let plain = item.representations.first(where: { $0.type == .text })?.stringValue, !plain.isEmpty
+                    {
+                        cell.contentLabel.text = plain
+                    }
+                    else
+                    {
+                        cell.contentLabel.text = "(書式付きの文字を表示できません: \(representation.uti))"
+                    }
                 case .url: cell.contentLabel.text = representation.urlValue?.absoluteString
                 case .image:
                     cell.contentLabel.isHidden = true

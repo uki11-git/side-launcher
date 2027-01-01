@@ -29,3 +29,4 @@ Riley Testut さんが公開している Clip（https://github.com/rileytestut/C
 - 症状: ショートカット経由の自動保存は動くが、アプリを開くと各行が「Text」だけで中身が出ず、「No Clippings」も重なって出る。行を押して Copy すると、正しい文字が貼り付けられる(保存は正しい)。
 - 対処: `HistoryViewController.willEnterForeground` で、保存先からの読み直し・行の高さの再計算・一覧の描き直しを行うようにした。
 - 原因は特定できていない(裏で保存された行が、不完全な状態のまま一覧に入ったという推測)。
+- 追記(同日): 終了して開き直しても直らなかったので、上の推測は外れ。空の行は、書式付きの文字(リッチテキスト)として保存された項目で、表示用の変換が nil になっている可能性が高い。`PasteboardItemRepresentation.attributedStringValue` の種類判定を UTType に置き換え、一覧では書式なしの文字に切り替えて表示するようにした。
