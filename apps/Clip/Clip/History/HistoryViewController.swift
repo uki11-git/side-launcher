@@ -47,42 +47,6 @@ class HistoryViewController: UITableViewController
         return recognizer
     }()
     
-    /// 時計や電池を押したときの「一番上まで戻る」の合図を、選択中だけ受け取るための見えない部品。
-    /// 一覧がすでに一番上にあると合図が一覧に届かないので、少しだけずらした状態のものを別に置く。
-    private lazy var statusTapScrollView: UIScrollView = {
-        let scrollView = UIScrollView()
-        scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.scrollsToTop = false
-        scrollView.isAccessibilityElement = false
-        scrollView.delegate = self
-        return scrollView
-    }()
-    
-    private func updateStatusTapScrollView()
-    {
-        guard let container = self.navigationController?.view else { return }
-        
-        if self.statusTapScrollView.superview == nil
-        {
-            container.insertSubview(self.statusTapScrollView, at: 0)
-        }
-        self.statusTapScrollView.frame = container.bounds
-        self.statusTapScrollView.contentSize = CGSize(width: container.bounds.width, height: container.bounds.height + 200)
-        self.statusTapScrollView.contentOffset = CGPoint(x: 0, y: 100)
-        
-        self.statusTapScrollView.scrollsToTop = self.tableView.isEditing
-        self.tableView.scrollsToTop = !self.tableView.isEditing
-    }
-    
-    private func debugLog(_ message: String)
-    {
-        #if targetEnvironment(simulator)
-        let url = URL(fileURLWithPath: "/tmp/clip-debug.txt")
-        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        try? (old + (ProcessInfo.processInfo.environment["CLIP_TAG"] ?? "-") + " " + message + "\n").write(to: url, atomically: true, encoding: .utf8)
-        #endif
-    }
-    
     private lazy var dateComponentsFormatter: DateComponentsFormatter = {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .abbreviated
@@ -182,14 +146,6 @@ class HistoryViewController: UITableViewController
         self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
         self.updateBarButtons()
         
-        StatusBarTap.install()
-        NotificationCenter.default.addObserver(forName: StatusBarTap.notification, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self else { return }
-            self.debugLog("STATUSBARTAP editing=\(self.tableView.isEditing)")
-            guard self.tableView.isEditing, self.presentedViewController == nil else { return }
-            self.setSelecting(false)
-        }
-        
         #if targetEnvironment(simulator)
         self.tableView.accessibilityIdentifier = "history"
         #endif
@@ -203,21 +159,11 @@ class HistoryViewController: UITableViewController
         
         self.becomeFirstResponder()
         
-        // 自分用の追加: 選択中に、画面右端の時計や電池のあたりを押したら、選択を終える
+        // 自分用の追加: 選択中に、画面右端の列の空いているところを押したら、選択を終える
         if self.statusAreaTapRecognizer.view == nil
         {
             self.view.window?.addGestureRecognizer(self.statusAreaTapRecognizer)
         }
-    }
-    
-    /// 時計や電池が上端にあるとき(開いた縦向きなど)は、iOS から「一番上まで戻る」の合図として届く
-    override func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool
-    {
-        self.debugLog("SCROLLTOTOP helper=\(scrollView === self.statusTapScrollView) editing=\(self.tableView.isEditing)")
-        guard self.tableView.isEditing else { return true }
-        
-        self.setSelecting(false)
-        return false
     }
     
     override func viewWillDisappear(_ animated: Bool)
@@ -736,7 +682,6 @@ private extension HistoryViewController
     func setSelecting(_ selecting: Bool)
     {
         self.tableView.setEditing(selecting, animated: true)
-        self.updateStatusTapScrollView()
         self.cachedHeights.removeAll()
         self.tableView.reloadData()
         self.updateBarButtons()
@@ -810,7 +755,7 @@ extension HistoryViewController: UIPopoverPresentationControllerDelegate
     }
 }
 
-// 自分用の追加: 時計や電池のあたりを押したかどうかの判定
+// 自分用の追加: 右端の列の空いているところを押したかどうかの判定
 extension HistoryViewController: UIGestureRecognizerDelegate
 {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool
@@ -818,44 +763,19 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         guard gestureRecognizer === self.statusAreaTapRecognizer else { return true }
         guard self.tableView.isEditing, let window = gestureRecognizer.view else { return false }
         
-        // 右端の列があるのは、閉じた状態と、開いた横向き
+        // 右端の列があるのは、閉じた状態、開いた横向き、並べて表示したときの右側。
+        // 時計と電池そのものを押すとコントロールセンターが開き、アプリには届かない。
         let inset = window.safeAreaInsets.right
-        let point = touch.location(in: window)
-        self.debugLog("TOUCH x=\(Int(point.x)) y=\(Int(point.y)) inset=\(Int(inset)) w=\(Int(window.bounds.width)) view=\(touch.view.map { String(describing: type(of: $0)) } ?? "nil") \(point.x >= window.bounds.width - inset ? "INCOLUMN" : "")")
-        guard inset >= 60, point.x >= window.bounds.width - inset, point.y < window.bounds.height * 0.4 else { return false }
+        guard inset >= 40, touch.location(in: window).x >= window.bounds.width - inset else { return false }
         
-        // 同じ列に並ぶ「完了」やごみ箱のボタンを押したときは、ボタンの動きを優先する。
+        // 同じ列に並ぶ「完了」やごみ箱などのボタンを押したときは、ボタンの動きを優先する。
         // (ボタンの入れ物が列全体に広がっていることがあるので、ボタンくらいの大きさのものだけを見る)
         var view = touch.view
         while let current = view
         {
-            if current is UIControl, current.bounds.height <= 80 { self.debugLog("CONTROL \(type(of: current))"); return false }
+            if current is UIControl, current.bounds.height <= 80 { return false }
             view = current.superview
         }
         return true
-    }
-}
-
-// 自分用の追加: 時計や電池を押したことを、iOS の内部の合図から受け取る(非公開の仕組み。無くなっていたら何もしない)
-private enum StatusBarTap
-{
-    static let notification = Notification.Name("com.uki11.clip.statusBarTap")
-    private static var isInstalled = false
-    
-    static func install()
-    {
-        guard !isInstalled else { return }
-        isInstalled = true
-        
-        let selector = NSSelectorFromString("handleTapAction:")
-        guard let method = class_getInstanceMethod(UIStatusBarManager.self, selector) else { return }
-        
-        typealias Function = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
-        let original = unsafeBitCast(method_getImplementation(method), to: Function.self)
-        let block: @convention(block) (AnyObject, AnyObject?) -> Void = { (manager, action) in
-            NotificationCenter.default.post(name: StatusBarTap.notification, object: nil)
-            original(manager, selector, action)
-        }
-        method_setImplementation(method, imp_implementationWithBlock(block))
     }
 }
