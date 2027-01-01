@@ -22,6 +22,8 @@ final class WeekCalendarBuilder {
         var points: Double = 9
         /// 開始時刻の見せ方。"off" = 出さない、"B" = 予定名の前に時刻、"C" = 時刻が上、"D" =「時」だけ
         var time: String = "off"
+        /// 表示する 7 日間。"today" = 今日から 7 日間(今日がいちばん左)、"week" = 今週(日曜から)
+        var range: String = "today"
         /// 背景。"標準" か、色の名前
         var background: String = "標準"
         /// 時刻つきの予定に敷く半透明の板の濃さ(%)。0 = 敷かない
@@ -111,6 +113,10 @@ final class WeekCalendarBuilder {
     let env: WEnv
     let options: Options
     let sizes: Sizes
+    /// 表示する 7 日間の最初の日
+    let START: Date
+    /// 入りきらなかった予定の数(文字の大きさ「自動」で使う)
+    var overflow: Int = 0
     let look: Look
     let INK: WColor
     let GRAY: WColor
@@ -130,9 +136,11 @@ final class WeekCalendarBuilder {
         look = made
         INK = made.ink
         GRAY = made.soft
+        let first: Date = options.range == "week" ? D.addDays(env.today, -D.weekday(env.today)) : env.today
+        START = first
         var list: [Date] = []
         for i in 0..<7 {
-            list.append(D.addDays(env.today, i))
+            list.append(D.addDays(first, i))
         }
         days = list
     }
@@ -471,6 +479,7 @@ final class WeekCalendarBuilder {
     }
 
     private func addMore(_ parent: WNode, _ count: Int, _ width: Double) {
+        overflow += count
         let more = centered(parent, width, sizes.chip).addText("+" + String(count))
         more.font = WFont.boldSystemFont(sizes.text)
         more.textColor = GRAY
@@ -563,7 +572,7 @@ final class WeekCalendarBuilder {
         }
         w.url = env.appURL()
 
-        let weekStart = env.today
+        let weekStart = START
         let events = env.between(weekStart, D.addDays(weekStart, 7))
 
         w.setPadding(look.styled ? 4 : 8, 0, look.styled ? 0 : 5, 0)

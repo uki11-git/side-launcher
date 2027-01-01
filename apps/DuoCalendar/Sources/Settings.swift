@@ -112,6 +112,11 @@ struct Looks: Codable, Equatable {
 
 // MARK: - ウィジェットの設定
 
+/// ウィジェットの設定の項目(背景・写真・出すカレンダーは、どのウィジェットにも効くので入れていない)
+enum WidgetItem {
+    case size, autoSize, time, hours, plate, monthRange, monthAlign, weekRange, ahead, twoWeekLayout, twoWeekPlace
+}
+
 /// ホーム画面のウィジェットの種類。それぞれで選べる項目も、ここで決める
 enum DuoWidgetKind: String, CaseIterable, Identifiable {
     case todaySmall
@@ -161,42 +166,74 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 文字の大きさを選べるか
-    var hasSize: Bool {
-        switch self {
-        case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return true
-        case .todaySmall, .todayMonth, .nextWeek, .timetable, .timetableTitles: return false
+    /// その項目が、このウィジェットの見え方を変えるか。
+    /// 設定の項目はどのウィジェットでも同じものを出し、性質上当てはまらないものだけを「変わらない」とする
+    func uses(_ item: WidgetItem) -> Bool {
+        switch item {
+        case .size:
+            return true
+        case .autoSize:
+            // 時間割は、予定の箱の高さが時刻で決まるので、「全部入るいちばん大きい文字」が決まらない
+            return self != .weekTimetableXL && self != .twoWeeksTodayXL
+        case .time:
+            // 時間割の形のものは、位置や時刻の欄で時刻を示すので変えない(2 週間と今日は、上のカレンダーにだけ効く)
+            return self != .timetable && self != .timetableTitles && self != .weekTimetableXL
+        case .hours:
+            // 時刻の軸があるものだけ(今日の予定・今日と今月は 1 日の帯)
+            return self == .todaySmall || self == .todayMonth || self == .weekTimetableXL || self == .twoWeeksTodayXL
+        case .plate:
+            // 週の時間割は、予定がもともと色の箱(2 週間と今日は、上のカレンダーにだけ効く)
+            return self != .weekTimetableXL
+        case .monthRange, .monthAlign:
+            return self == .monthXL
+        case .weekRange:
+            return self == .weekTimetableXL || self == .weekCalendar
+        case .ahead:
+            return self == .twoWeeksTodayXL
+        case .twoWeekLayout:
+            return self == .twoWeeksXL
+        case .twoWeekPlace:
+            return self == .twoWeeksXL || self == .twoWeeksTodayXL
         }
     }
 
-    /// 文字の大きさを数字(pt)で決められるか
-    var hasPoints: Bool {
-        self == .weekCalendar || self == .monthXL || self == .twoWeeksXL
+    /// 文字の大きさを、全体の拡大・縮小で変えるウィジェットか(小と中の 5 種類)
+    var zooms: Bool {
+        switch self {
+        case .todaySmall, .todayMonth, .nextWeek, .timetable, .timetableTitles: return true
+        case .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL: return false
+        }
     }
 
-    /// 数字で決めるときの上限(pt)。下限は 6
+    /// 「標準」のときの予定名の大きさ(pt)。全体の拡大・縮小で大きさを変えるウィジェットで、数字の指定を倍率に直すのに使う
+    var baseText: Double {
+        switch self {
+        case .todaySmall, .todayMonth: return 11
+        case .nextWeek: return 8
+        case .timetable, .timetableTitles: return 10
+        case .weekCalendar, .monthXL, .twoWeeksXL: return 8
+        case .weekTimetableXL: return 8.5
+        case .twoWeeksTodayXL: return 11
+        }
+    }
+
+    /// 数字で決めるときの下限と上限(pt)
+    var minPoints: Double {
+        switch self {
+        case .todaySmall, .todayMonth, .twoWeeksTodayXL: return 8
+        case .timetable, .timetableTitles: return 7
+        case .nextWeek, .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksXL: return 6
+        }
+    }
+
     var maxPoints: Double {
-        self == .twoWeeksXL ? 14 : 20
-    }
-
-    /// 文字の大きさ「自動」を選べるか
-    var hasAutoSize: Bool {
-        self == .monthXL
-    }
-
-    /// 開始時刻の見せ方を選べるか
-    var hasTime: Bool {
-        self == .weekCalendar || self == .monthXL
-    }
-
-    /// 時間割に出す時間帯を選べるか
-    var hasHours: Bool {
-        self == .weekTimetableXL || self == .twoWeeksTodayXL
-    }
-
-    /// 時刻つきの予定に敷く板を選べるか
-    var hasPlate: Bool {
-        self == .weekCalendar
+        switch self {
+        case .todaySmall, .todayMonth: return 17
+        case .nextWeek: return 12
+        case .timetable, .timetableTitles, .twoWeeksTodayXL: return 16
+        case .weekCalendar, .monthXL: return 20
+        case .weekTimetableXL, .twoWeeksXL: return 14
+        }
     }
 }
 
@@ -209,7 +246,7 @@ struct WidgetPrefs: Codable, Equatable {
     static let auto = "自動"
     static let custom = "数字で指定"
     static let sizes: [String] = ["小", "標準", "大", "特大"]
-    static let times: [String] = ["off", "B", "C", "D"]
+    static let times: [String] = ["auto", "off", "B", "C", "D"]
     static let hourRanges: [String] = ["auto", "7-22", "8-20", "9-19", "0-24"]
     static let plates: [Int] = [0, 30, 40, 50, 60, 70, 80, 90]
 
@@ -219,8 +256,8 @@ struct WidgetPrefs: Codable, Equatable {
     var size: String = "標準"
     /// 「数字で指定」のときの大きさ(pt)。0.5 きざみ
     var points: Double = 9
-    /// 開始時刻の見せ方。"off" = 出さない、"B" = 予定名の前に時刻、"C" = 時刻が上、"D" =「時」だけ
-    var time: String = "off"
+    /// 開始時刻の見せ方。"auto" = おまかせ(ウィジェットごとの標準)、"off" = 出さない、"B" = 予定名の前に時刻、"C" = 時刻が上、"D" =「時」だけ
+    var time: String = "auto"
     /// 時間割に出す時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
     var hours: String = "auto"
     /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の濃さ(%)。0 = 敷かない
@@ -241,8 +278,8 @@ struct WidgetPrefs: Codable, Equatable {
     var monthRange: String = "weeks"
     /// 月カレンダー: 文字の大きさのそろえ方。"week"・"month"・"fixed"・"day"
     var monthAlign: String = "week"
-    /// 週の時間割: 表示する 7 日間。"week" = 今週、"today" = 今日から 7 日間
-    var weekRange: String = "week"
+    /// 表示する 7 日間。"auto" = おまかせ(週の時間割は今週、週カレンダーは今日から)、"week" = 今週、"today" = 今日から 7 日間
+    var weekRange: String = "auto"
     /// 2 週間と今日: 下に出す日。0 = 今日 … 6 = 6 日後
     var ahead: Int = 0
     /// 2 週間カレンダー: 並べ方。"list" = 3 日間を縦に並べる、"focus" = 今日を大きく
@@ -260,8 +297,8 @@ struct WidgetPrefs: Codable, Equatable {
         size = (WidgetPrefs.sizes.contains(sz) || sz == WidgetPrefs.auto || sz == WidgetPrefs.custom) ? sz : "標準"
         let pt = (try? c.decodeIfPresent(Double.self, forKey: .points)) ?? 9
         points = max(6, min(20, (pt * 2).rounded() / 2))
-        let tm = (try? c.decodeIfPresent(String.self, forKey: .time)) ?? "off"
-        time = WidgetPrefs.times.contains(tm) ? tm : "off"
+        let tm = (try? c.decodeIfPresent(String.self, forKey: .time)) ?? "auto"
+        time = WidgetPrefs.times.contains(tm) ? tm : "auto"
         let hr = (try? c.decodeIfPresent(String.self, forKey: .hours)) ?? "auto"
         hours = WidgetPrefs.hourRanges.contains(hr) ? hr : "auto"
         let pl = (try? c.decodeIfPresent(Int.self, forKey: .plate)) ?? 0
@@ -277,7 +314,8 @@ struct WidgetPrefs: Codable, Equatable {
         monthRange = ((try? c.decodeIfPresent(String.self, forKey: .monthRange)) ?? "weeks") == "month" ? "month" : "weeks"
         let align = (try? c.decodeIfPresent(String.self, forKey: .monthAlign)) ?? "week"
         monthAlign = ["week", "month", "fixed", "day"].contains(align) ? align : "week"
-        weekRange = ((try? c.decodeIfPresent(String.self, forKey: .weekRange)) ?? "week") == "today" ? "today" : "week"
+        let wr = (try? c.decodeIfPresent(String.self, forKey: .weekRange)) ?? "auto"
+        weekRange = ["auto", "week", "today"].contains(wr) ? wr : "auto"
         let ah = (try? c.decodeIfPresent(Int.self, forKey: .ahead)) ?? 0
         ahead = max(0, min(6, ah))
         twoWeekLayout = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekLayout)) ?? "list") == "focus" ? "focus" : "list"

@@ -10,6 +10,8 @@ import UIKit
 
 final class TimetableBuilder {
     let env: WEnv
+    /// 入りきらなかった予定の数(文字の大きさ「自動」で使う)
+    var overflow: Int = 0
     /// 件名表示の版か(予定名を折り返して出す)
     let wrap: Bool
 
@@ -275,12 +277,15 @@ final class TimetableBuilder {
                 // 折り返して出す(上から詰める)。要る行数が取れたときは、名前をまるごと渡す。足りないときだけ、入る所までで切る
                 let whole = lines >= need && need < MAX_LINES
                 let text = whole ? title : WK.fitText(title, NAME, room * Double(lines) * 0.97)
-                WK.addFlushText(row, room, Double(lines) * NAME_LINE, text, WFont.boldSystemFont(NAME), ink, top: true, lines: lines, minScale: 0.9)
+                // 時刻つきの予定の名前には、半透明の板を敷ける(色や写真の背景のとき。敷かないときは色なしの箱)
+                let holder = WK.addBox(row, room, Double(lines) * NAME_LINE, WK.plate(env), 2.5)
+                WK.addFlushText(holder, room, Double(lines) * NAME_LINE, text, WFont.boldSystemFont(NAME), ink, top: true, lines: lines, minScale: 0.9)
                 return
             }
         }
         let nameW = min(wide(title, NAME), room)
-        WK.addFlushText(row, nameW, ROW_MIN, WK.fitText(title, NAME, nameW), WFont.boldSystemFont(NAME), ink, minScale: 0.85)
+        let nameHolder = WK.addBox(row, nameW, ROW_MIN, WK.plate(env), 2.5)
+        WK.addFlushText(nameHolder, nameW, ROW_MIN, WK.fitText(title, NAME, nameW), WFont.boldSystemFont(NAME), ink, minScale: 0.85)
         var used = nameW
         let note = durText(e) + (live ? "・いま" : "")
         let nw = wide(note, SMALL)
@@ -365,6 +370,7 @@ final class TimetableBuilder {
             }
             plan = layoutG(all, list, more > 0 ? 11 : 0)
         }
+        overflow = more
         // 余白があれば、予定名が 1 行に入りきらない予定を、上から順に 1 行ずつ増やす(2 列に入りきる間だけ)。
         // 「ほか◯件」が出る日は、余白がないので増やさない
         if wrap, more == 0, let first = plan {

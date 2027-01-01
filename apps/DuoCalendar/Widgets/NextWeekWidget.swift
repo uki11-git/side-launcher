@@ -24,7 +24,12 @@ final class NextWeekBuilder {
     let HOUR_SIZE: Double = 7.5
     let NAME_SIZE: Double = 8
     let BODY_H: Double
-    let ROWS: Int
+    /// 開始時刻の見せ方("off"・"B"・"C"・"D")。おまかせは「時」だけ
+    let TIME: String
+    /// 時刻つきの予定に敷く半透明の板(敷かないときは nil)
+    let PLATE: WColor?
+    /// 入りきらなかった予定の数(文字の大きさ「自動」で使う)
+    var overflow: Int = 0
 
     init(env: WEnv) {
         self.env = env
@@ -35,7 +40,13 @@ final class NextWeekBuilder {
         COL_W = (w / 7).rounded(.down)
         let bodyH = h - 27 - 2
         BODY_H = bodyH
-        ROWS = max(1, Int(((bodyH + 1.2) / (12 + 1.2)).rounded(.down)))
+        TIME = WK.timeStyle(env, "D")
+        PLATE = WK.plate(env)
+    }
+
+    /// 予定 1 件の高さ。時刻を予定名の上に出すときは、時刻つきの予定が 2 行ぶんになる
+    private func heightOf(_ item: Item) -> Double {
+        (!item.whole && TIME == "C") ? CHIP_H * 2 - 3 : CHIP_H
     }
 
     private struct Item {
@@ -96,16 +107,44 @@ final class NextWeekBuilder {
         }
         // 時刻つきの予定は箱にしない(終日の札と見分けるため)。終わった予定は薄くする
         let done = e.endDate <= env.now
+        let carried = e.startDate < day
+        let timeInk: WColor = WK.inkOf(e, done ? 0.45 : 1)
+        let nameInk: WColor = done ? WK.SUB : WK.INK
+        if TIME == "C" {
+            // 上に時刻、下に予定名
+            let box = WK.addBox(col, COL_W, CHIP_H * 2 - 3)
+            box.layoutVertically()
+            if let plate = PLATE {
+                box.backgroundColor = plate
+                box.cornerRadius = 2.5
+            }
+            WK.addFlushText(box, COL_W, CHIP_H - 3, carried ? "0:00" : WK.clock(e.startDate), WFont.heavySystemFont(HOUR_SIZE), timeInk, minScale: 0.8)
+            WK.addFlushText(box, COL_W, CHIP_H, WK.fitText(title, NAME_SIZE, COL_W), WFont.semiboldSystemFont(NAME_SIZE), nameInk, minScale: 0.85)
+            return
+        }
         let row = WK.addBox(col, COL_W, CHIP_H)
         row.layoutHorizontally()
         row.centerAlignContent()
-        // 始まる「時」は幅を決めた場所に右寄せ、予定名はその右の決まった位置から左寄せ。どの行も予定名の始まりがそろう。
-        // 前の日から続く予定の「時」は 0
-        let hour: String = e.startDate < day ? "0" : String(Int(D.hours(e.startDate).rounded(.down)))
-        WK.addFlushText(row, HOUR_W, CHIP_H, hour, WFont.heavySystemFont(HOUR_SIZE), WK.inkOf(e, done ? 0.45 : 1), right: true, minScale: 0.8)
-        row.addSpacer(HOUR_GAP)
-        let room = COL_W - HOUR_W - HOUR_GAP
-        WK.addFlushText(row, room, CHIP_H, WK.fitText(title, NAME_SIZE, room), WFont.semiboldSystemFont(NAME_SIZE), done ? WK.SUB : WK.INK, minScale: 0.85)
+        if let plate = PLATE {
+            row.backgroundColor = plate
+            row.cornerRadius = 2.5
+        }
+        var room = COL_W
+        if TIME == "B" {
+            // 予定名の前に時刻
+            let timeW: Double = 21
+            WK.addFlushText(row, timeW, CHIP_H, carried ? "0:00" : WK.clock(e.startDate), WFont.heavySystemFont(HOUR_SIZE), timeInk, right: true, minScale: 0.7)
+            row.addSpacer(HOUR_GAP)
+            room = COL_W - timeW - HOUR_GAP
+        } else if TIME == "D" {
+            // 始まる「時」は幅を決めた場所に右寄せ、予定名はその右の決まった位置から左寄せ。どの行も予定名の始まりがそろう。
+            // 前の日から続く予定の「時」は 0
+            let hour: String = carried ? "0" : String(Int(D.hours(e.startDate).rounded(.down)))
+            WK.addFlushText(row, HOUR_W, CHIP_H, hour, WFont.heavySystemFont(HOUR_SIZE), timeInk, right: true, minScale: 0.8)
+            row.addSpacer(HOUR_GAP)
+            room = COL_W - HOUR_W - HOUR_GAP
+        }
+        WK.addFlushText(row, room, CHIP_H, WK.fitText(title, NAME_SIZE, room), WFont.semiboldSystemFont(NAME_SIZE), nameInk, minScale: 0.85)
     }
 
     func build() -> WNode {
@@ -169,7 +208,22 @@ final class NextWeekBuilder {
             let col = WK.addBox(body, COL_W, BODY_H)
             col.layoutVertically()
             let list = lists[i]
-            let shown: [Item] = list.count > ROWS ? Array(list.prefix(ROWS - 1)) : list
+            // 高さに入る分だけ並べる。入りきらないときは、最後に「+3」の行が入るように後ろから外す
+            var count = 0
+            var filled: Double = 0
+            for (n, item) in list.enumerated() {
+                let need = (n > 0 ? CHIP_GAP : 0) + heightOf(item)
+                if filled + need > BODY_H + 0.05 { break }
+                filled += need
+                count += 1
+            }
+            if count < list.count {
+                while count > 0 && filled + CHIP_GAP + CHIP_H > BODY_H + 0.05 {
+                    count -= 1
+                    filled -= heightOf(list[count]) + (count > 0 ? CHIP_GAP : 0)
+                }
+            }
+            let shown: [Item] = Array(list.prefix(count))
             var used: Double = 0
             for (n, item) in shown.enumerated() {
                 if n > 0 {
@@ -177,12 +231,16 @@ final class NextWeekBuilder {
                     used += CHIP_GAP
                 }
                 addChip(col, item, d)
-                used += CHIP_H
+                used += heightOf(item)
             }
             if list.count > shown.count {
-                col.addSpacer(CHIP_GAP)
+                if !shown.isEmpty {
+                    col.addSpacer(CHIP_GAP)
+                    used += CHIP_GAP
+                }
                 WK.addCenterText(col, COL_W - 2, CHIP_H, "+" + String(list.count - shown.count), WFont.boldSystemFont(8.5), WK.SUB)
-                used += CHIP_GAP + CHIP_H
+                used += CHIP_H
+                overflow += list.count - shown.count
             }
             if BODY_H - used > 0 {
                 col.addSpacer(BODY_H - used)

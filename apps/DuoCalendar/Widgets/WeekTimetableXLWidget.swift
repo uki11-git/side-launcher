@@ -11,8 +11,9 @@ final class WeekTimetableXLBuilder {
         var range: String = "week"
         /// 時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
         var hours: String = "auto"
-        /// 予定名の大きさ("小"・"標準"・"大"・"特大")
+        /// 予定名の大きさ("小"・"標準"・"大"・"特大"・"数字で指定")
         var size: String = "標準"
+        var points: Double = 8.5
         /// 背景。"標準" か、色の名前か、"写真"
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
@@ -161,7 +162,7 @@ final class WeekTimetableXLBuilder {
         for (i, d) in days.enumerated() where d == today {
             todayAt = i
         }
-        let size = WeekTimetableXLBuilder.SIZES[options.size] ?? 8.5
+        let size: Double = options.size == "数字で指定" ? max(6, min(14, options.points)) : (WeekTimetableXLBuilder.SIZES[options.size] ?? 8.5)
         let gutter = GUTTER
         let xOf: (Int) -> Double = { i in gutter + Double(i) * colW }
         let past = PAST

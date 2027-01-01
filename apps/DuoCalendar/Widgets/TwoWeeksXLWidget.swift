@@ -123,7 +123,8 @@ final class TwoWeeksXLBuilder {
         if options.size == "数字で指定" {
             textSize = max(6, min(14, options.points))
         } else {
-            textSize = TwoWeeksXLBuilder.SIZES[options.size] ?? 8
+            // 「自動」は、いちばん大きい文字から始める(入りきらないときは、もともと小さくしていく作り)
+            textSize = options.size == "自動" ? 10 : (TwoWeeksXLBuilder.SIZES[options.size] ?? 8)
         }
         let start = D.addDays(env.today, -((D.weekday(env.today) + 7) % 7))
         var list: [Date] = []
@@ -335,8 +336,31 @@ final class TwoWeeksXLBuilder {
                     // 時刻つき: 色の点と文字(アプリの月表示と同じ)
                     let dot = f.size * 0.5
                     let pad = f.size * 0.9
+                    // 色や写真の背景のときは、設定で半透明の板を敷ける
+                    if let plate = WK.plate(env)?.ui(env.dark) {
+                        XL.drawBox(back, cx + 1.2, ty, colW - 2.4, f.chip, 2.5, plate)
+                    }
                     XL.drawBox(back, cx + 1.2 + f.size * 0.15, ty + (f.chip - dot) / 2, dot, dot, dot / 2, color(e.hex))
-                    XL.drawText(ink2, XL.fit(titleOf(e), colW - 2.4 - pad, f.size), cx + 1.2 + pad, ty, f.size * 20, f.chip, true, f.size, ink(), 0)
+                    var left = cx + 1.2 + pad
+                    var width = colW - 2.4 - pad
+                    // 時刻を出す設定のときは、点のあとに時刻(「時だけ」は数字だけ)を書く。その日に始まる予定だけ。
+                    // ます目が小さいので、「時刻が上」も予定名の前に短く書く(おまかせは「出さない」)
+                    let timeStyle = WK.timeStyle(env, "off")
+                    var time = ""
+                    if e.startDate >= d {
+                        if timeStyle == "D" {
+                            time = String(XL.hourOf(e.startDate))
+                        } else if timeStyle == "B" || timeStyle == "C" {
+                            time = XL.shortTime(e.startDate)
+                        }
+                    }
+                    if !time.isEmpty {
+                        let timeW = XL.widthOf(time, f.size - 1) + 2
+                        XL.drawText(ink2, time, left, ty, timeW, f.chip, false, f.size - 1, ink(0.62), 0)
+                        left += timeW
+                        width -= timeW
+                    }
+                    XL.drawText(ink2, XL.fit(titleOf(e), width, f.size), left, ty, f.size * 20, f.chip, true, f.size, ink(), 0)
                 }
                 ty += f.chip + f.gap
             }
@@ -373,11 +397,19 @@ final class TwoWeeksXLBuilder {
     private func drawRow(_ back: DrawContext, _ ink2: DrawContext, _ e: WEvent, _ day: Date, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ size: Double) {
         let a = fade(e, day)
         let small = size - 1.5
-        let tw = small * 3.05
-        XL.drawText(ink2, timesOf(e, day).short, x, y, tw, h, false, small, ink(0.75 * a), 2)
+        // 開始時刻を「出さない」にしたときは、時刻の場所を詰める。「時だけ」は、その日に始まる予定の時刻を数字だけにする
+        let style = env.prefs.time
+        let tw: Double = style == "off" ? 0 : small * 3.05
+        if style != "off" {
+            var label = timesOf(e, day).short
+            if style == "D" && !e.isAllDay && e.startDate >= day {
+                label = String(XL.hourOf(e.startDate))
+            }
+            XL.drawText(ink2, label, x, y, tw, h, false, small, ink(0.75 * a), 2)
+        }
         let bh = min(h - 2, size * 1.25)
-        XL.drawBox(back, x + tw + 4.5, y + (h - bh) / 2, 3, bh, 1.5, color(e.hex, a))
-        let left = tw + 12
+        XL.drawBox(back, x + tw + (style == "off" ? 0 : 4.5), y + (h - bh) / 2, 3, bh, 1.5, color(e.hex, a))
+        let left = tw + (style == "off" ? 7.5 : 12)
         XL.drawText(ink2, clip(titleOf(e), w - left, size), x + left, y, size * 20, h, true, size, ink(a), 0)
     }
 
@@ -388,7 +420,9 @@ final class TwoWeeksXLBuilder {
         let h = row.size * 1.2 + small * 1.2
         XL.drawBox(back, x, y + 1, 3.5, h - 1, 1.7, color(e.hex, a))
         XL.drawText(ink2, clip(titleOf(e), w - 9, row.size), x + 9, y, row.size * 20, row.size * 1.2, true, row.size, ink(a), 0)
-        XL.drawText(ink2, timesOf(e, day).long, x + 9, y + row.size * 1.2, w - 9, small * 1.2, false, small, ink(0.7 * a), 0)
+        if env.prefs.time != "off" {
+            XL.drawText(ink2, timesOf(e, day).long, x + 9, y + row.size * 1.2, w - 9, small * 1.2, false, small, ink(0.7 * a), 0)
+        }
     }
 
     /// 予定を上から並べる。入りきらないときは最後の行を「ほか3件」にする

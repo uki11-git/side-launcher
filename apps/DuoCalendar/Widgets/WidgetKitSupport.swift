@@ -116,6 +116,8 @@ final class WNode: Identifiable {
     var cornerRadius: Double = 0
     /// 押したときに開く先
     var url: URL? = nil
+    /// 全体の拡大・縮小の倍率(いちばん外の入れ物だけで使う)。1 以外のときは、幅と高さを zoom で割った場所に組み立てたものを、zoom 倍して出す
+    var zoom: Double = 1
     var children: [WNode] = []
 
     // 文字
@@ -364,6 +366,21 @@ struct ListWidgetView: View {
     let root: WNode
 
     var body: some View {
+        let zoom = CGFloat(max(0.5, min(2, root.zoom)))
+        if abs(zoom - 1) < 0.001 {
+            content
+        } else {
+            // 文字の大きさを変えるウィジェット: 小さめ(大きめ)の場所に組み立てたものを、全体に拡大(縮小)して出す
+            GeometryReader { geo in
+                content
+                    .frame(width: geo.size.width / zoom, height: geo.size.height / zoom)
+                    .scaleEffect(zoom, anchor: .topLeading)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: CGFloat(root.spacing)) {
             ForEach(root.children) { child in
                 NodeView(node: child, inRow: false)
@@ -382,6 +399,8 @@ final class DrawContext {
     var opaque: Bool = false
     /// 絵の細かさ(画面の倍率)
     var scale: CGFloat = 3
+    /// これから描くものを、下へずらす量(上下の入れ替えに使う)
+    var shiftY: CGFloat = 0
 
     private var steps: [(CGContext) -> Void] = []
     private var fillColor: UIColor = .black
@@ -408,38 +427,42 @@ final class DrawContext {
 
     func fillRect(_ rect: CGRect) {
         let color = fillColor
+        let moved = rect.offsetBy(dx: 0, dy: shiftY)
         steps.append { cg in
             cg.setFillColor(color.cgColor)
-            cg.fill(rect)
+            cg.fill(moved)
         }
     }
 
     func fillEllipse(_ rect: CGRect) {
         let color = fillColor
+        let moved = rect.offsetBy(dx: 0, dy: shiftY)
         steps.append { cg in
             cg.setFillColor(color.cgColor)
-            cg.fillEllipse(in: rect)
+            cg.fillEllipse(in: moved)
         }
     }
 
     func strokeRect(_ rect: CGRect) {
         let color = strokeColor
         let width = lineWidth
+        let moved = rect.offsetBy(dx: 0, dy: shiftY)
         steps.append { cg in
             cg.setStrokeColor(color.cgColor)
             cg.setLineWidth(width)
-            cg.stroke(rect)
+            cg.stroke(moved)
         }
     }
 
     /// これから塗る形を決める
     func addPath(_ p: CGPath) {
-        path = p
+        var move = CGAffineTransform(translationX: 0, y: shiftY)
+        path = p.copy(using: &move) ?? p
     }
 
     func addRoundedRect(_ rect: CGRect, _ radius: Double) {
         let r = CGFloat(max(0, min(radius, Double(min(rect.width, rect.height)) / 2)))
-        path = UIBezierPath(roundedRect: rect, cornerRadius: r).cgPath
+        path = UIBezierPath(roundedRect: rect.offsetBy(dx: 0, dy: shiftY), cornerRadius: r).cgPath
     }
 
     func fillPath() {
@@ -477,22 +500,25 @@ final class DrawContext {
             .paragraphStyle: style,
         ]
         let line = text as NSString
+        let moved = rect.offsetBy(dx: 0, dy: shiftY)
         steps.append { _ in
-            line.draw(with: rect, options: [.usesLineFragmentOrigin], attributes: attributes, context: nil)
+            line.draw(with: moved, options: [.usesLineFragmentOrigin], attributes: attributes, context: nil)
         }
     }
 
     func drawImageInRect(_ picture: UIImage, _ rect: CGRect) {
+        let moved = rect.offsetBy(dx: 0, dy: shiftY)
         steps.append { _ in
-            picture.draw(in: rect)
+            picture.draw(in: moved)
         }
     }
 
     /// ここから先は、rect の中だけに描く(endClip まで)
     func beginClip(_ rect: CGRect) {
+        let moved = rect.offsetBy(dx: 0, dy: shiftY)
         steps.append { cg in
             cg.saveGState()
-            cg.clip(to: rect)
+            cg.clip(to: moved)
         }
     }
 

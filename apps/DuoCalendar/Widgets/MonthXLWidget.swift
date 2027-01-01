@@ -297,7 +297,10 @@ final class MonthXLBuilder {
             XL.drawLine(back, XL.fit(title, width - 1, size), x + 1, y, size * 20, h, true, size, UIColor(hex: inkHex, alpha: CGFloat(a)))
             return
         }
-        // 時刻つき: 色の点と文字(アプリの月表示と同じ)
+        // 時刻つき: 色の点と文字(アプリの月表示と同じ)。色や写真の背景のときは、設定で半透明の板を敷ける
+        if let plate = WK.plate(env)?.ui(env.dark) {
+            XL.drawBox(back, x, y, width, h, 2.5, plate)
+        }
         let solid = inkColor(a)
         let soft = inkColor(0.62 * a)
         let dot = size * 0.5

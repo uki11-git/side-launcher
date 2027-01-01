@@ -11,8 +11,11 @@ final class TwoWeeksTodayXLBuilder {
         var ahead: Int = 0
         /// 時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
         var hours: String = "auto"
-        /// 文字の大きさ("小"・"標準"・"大"・"特大")
+        /// 文字の大きさ("小"・"標準"・"大"・"特大"・"数字で指定")
         var size: String = "標準"
+        var points: Double = 11
+        /// 2 週間のカレンダーの位置。"top" = 上、"bottom" = 下
+        var place: String = "top"
         /// 背景。"標準" か、色の名前か、"写真"
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
@@ -106,7 +109,12 @@ final class TwoWeeksTodayXLBuilder {
 
         let W = env.width
         let H = env.height
-        let pair = TwoWeeksTodayXLBuilder.SIZES[options.size] ?? [11, 7.5]
+        var pair: [Double] = TwoWeeksTodayXLBuilder.SIZES[options.size] ?? [11, 7.5]
+        if options.size == "数字で指定" {
+            // 数字は、時間割の予定名の大きさ。2 週間のカレンダーは、それに合わせて小さめにする
+            let p = max(8, min(16, options.points))
+            pair = [p, max(6, min(9.5, (p * 0.68 * 2).rounded() / 2))]
+        }
         let size = pair.count >= 2 ? pair[0] : 11
         let gridSize = pair.count >= 2 ? pair[1] : 7.5
         let today = env.today
@@ -122,6 +130,9 @@ final class TwoWeeksTodayXLBuilder {
             todayAt = i
         }
         let ahead = max(0, min(6, options.ahead))
+        // 上のカレンダーに効く設定: 時刻つきの予定に敷く板と、開始時刻の見せ方(おまかせは「出さない」)
+        let plateColor: UIColor? = WK.plate(env)?.ui(env.dark)
+        let timeStyle: String = WK.timeStyle(env, "off")
 
         let back = DrawContext(W, H, scale: env.scale)
         let inkLayer = DrawContext(W, H, scale: env.scale)
@@ -139,6 +150,12 @@ final class TwoWeeksTodayXLBuilder {
         let pitch = gridSize + 4.2
         let slots = Int(((weekH - NUM_H - 2) / pitch).rounded(.down))
         let gridBottom = HEAD + weekH * 2
+        // 2 週間のカレンダーを下に置くとき: カレンダーは下へ、時間割は上へずらして描く
+        let lower = options.place == "bottom"
+        let calShift: Double = lower ? H - gridBottom - 1.2 : 0
+        let tableShift: Double = lower ? -gridBottom : 0
+        back.shiftY = CGFloat(calShift)
+        inkLayer.shiftY = CGFloat(calShift)
 
         for i in 0..<7 {
             let wd = (FIRST_DAY + i) % 7
@@ -207,8 +224,29 @@ final class TwoWeeksTodayXLBuilder {
                     // 時刻つき: 色の点と文字(アプリの月表示と同じ)
                     let dot = gridSize * 0.5
                     let pad = gridSize * 0.9
+                    if let plate = plateColor {
+                        XL.drawBox(back, x + 1, iy, colW - 2, ih, 2.5, plate)
+                    }
                     XL.drawBox(back, x + 1 + gridSize * 0.15, iy + (ih - dot) / 2, dot, dot, dot / 2, color(e.hex, a))
-                    XL.drawText(inkLayer, XL.fit(titleOf(e), colW - 2 - pad, gridSize), x + 1 + pad, iy, gridSize * 20, ih, true, gridSize, ink(a), 0)
+                    var left = x + 1 + pad
+                    var room = colW - 2 - pad
+                    // 時刻を出す設定のときは、点のあとに時刻(「時だけ」は数字だけ)を書く。その日に始まる予定だけ。
+                    // ます目が小さいので、「時刻が上」も予定名の前に短く書く
+                    var time = ""
+                    if e.startDate >= d {
+                        if timeStyle == "D" {
+                            time = String(XL.hourOf(e.startDate))
+                        } else if timeStyle == "B" || timeStyle == "C" {
+                            time = XL.shortTime(e.startDate)
+                        }
+                    }
+                    if !time.isEmpty {
+                        let timeW = XL.widthOf(time, gridSize - 1) + 2
+                        XL.drawText(inkLayer, time, left, iy, timeW, ih, false, gridSize - 1, ink(0.62 * a), 0)
+                        left += timeW
+                        room -= timeW
+                    }
+                    XL.drawText(inkLayer, XL.fit(titleOf(e), room, gridSize), left, iy, gridSize * 20, ih, true, gridSize, ink(a), 0)
                 }
                 k += 1
             }
@@ -216,9 +254,12 @@ final class TwoWeeksTodayXLBuilder {
                 XL.drawText(inkLayer, "+" + String(items.count - show), x, y + NUM_H + 3 + Double(show) * pitch, colW, pitch - 1.2, true, gridSize, ink(0.6 * a), 1)
             }
         }
-        XL.drawBox(inkLayer, gx, gridBottom, colW * 7, 1.2, 0, ink(0.85))
+        // カレンダーと時間割の境の線(カレンダーが下のときは、カレンダーの上の端)
+        XL.drawBox(inkLayer, gx, lower ? 0 : gridBottom, colW * 7, 1.2, 0, ink(0.85))
 
         // ===== 下: 今日の時間割 =====
+        back.shiftY = CGFloat(tableShift)
+        inkLayer.shiftY = CGFloat(tableShift)
         // 時間割に出す日
         let focus = D.addDays(today, ahead)
         let focusParts = partsOn(events, focus)
@@ -407,20 +448,25 @@ final class TwoWeeksTodayXLBuilder {
             return gx + Double(i) * colW
         }
         let heights: [Double] = [HEAD + weekH, weekH]
-        for week in 0..<2 {
-            let row = canvas.addStack()
-            row.layoutHorizontally()
-            row.spacing = 0
-            row.size = WSize(W, heights[week])
-            for i in 0..<7 {
-                let cell = row.addStack()
-                cell.size = WSize(edge(i + 1) - edge(i), heights[week])
-                cell.url = env.appURL(day: days[week * 7 + i])
+        // 押せる箱も、絵と同じ順に並べる(0・1 = カレンダーの 1 週目と 2 週目、2 = 時間割)
+        let order: [Int] = lower ? [2, 0, 1] : [0, 1, 2]
+        for part in order {
+            if part == 2 {
+                let table = canvas.addStack()
+                table.size = WSize(W, max(0, H - gridBottom))
+                table.url = env.appURL(day: focus)
+            } else {
+                let row = canvas.addStack()
+                row.layoutHorizontally()
+                row.spacing = 0
+                row.size = WSize(W, heights[part])
+                for i in 0..<7 {
+                    let cell = row.addStack()
+                    cell.size = WSize(edge(i + 1) - edge(i), heights[part])
+                    cell.url = env.appURL(day: days[part * 7 + i])
+                }
             }
         }
-        let bottom = canvas.addStack()
-        bottom.size = WSize(W, max(0, H - gridBottom))
-        bottom.url = env.appURL(day: focus)
         return w
     }
 }

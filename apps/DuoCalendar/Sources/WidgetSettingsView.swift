@@ -272,14 +272,11 @@ struct WidgetPrefsEditor: View {
                             var start = settings.widgets
                             start.photoCrops = [:]
                             if let k = target {
-                                // このウィジェットで選べない文字の大きさは「標準」にして、数字は上限までにする
-                                if start.size == WidgetPrefs.auto && !k.hasAutoSize {
+                                // このウィジェットで「自動」が決まらないときは「標準」にして、数字は使える範囲に収める
+                                if start.size == WidgetPrefs.auto && !k.uses(.autoSize) {
                                     start.size = "標準"
                                 }
-                                if start.size == WidgetPrefs.custom && !k.hasPoints {
-                                    start.size = "標準"
-                                }
-                                start.points = min(start.points, k.maxPoints)
+                                start.points = max(k.minPoints, min(k.maxPoints, start.points))
                             }
                             settings.widgetEach[key] = start
                         }
@@ -288,17 +285,21 @@ struct WidgetPrefsEditor: View {
             })
     }
 
-    // その項目を、この画面に出すか(一括設定の画面では全部出す)
-    private var showSize: Bool { kind?.hasSize ?? true }
-    private var showPoints: Bool { kind?.hasPoints ?? true }
-    private var showAuto: Bool { kind?.hasAutoSize ?? true }
-    private var showTime: Bool { kind?.hasTime ?? true }
-    private var showHours: Bool { kind?.hasHours ?? true }
-    private var showPlate: Bool { kind?.hasPlate ?? true }
-    private var showMonth: Bool { kind == nil || kind == .monthXL }
-    private var showWeekRange: Bool { kind == nil || kind == .weekTimetableXL }
-    private var showAhead: Bool { kind == nil || kind == .twoWeeksTodayXL }
-    private var showTwoWeek: Bool { kind == nil || kind == .twoWeeksXL }
+    /// その項目が、この画面のウィジェットの見え方を変えるか(一括設定の画面では、いつも true)。
+    /// 項目はどの画面にも同じ並びで出し、変わらない項目は薄くする
+    private func applies(_ item: WidgetItem) -> Bool {
+        kind?.uses(item) ?? true
+    }
+
+    private let unusedNote: String = "薄い項目は、このウィジェットでは変わりません。"
+
+    /// 変わらない項目があるときに、欄の下に出す説明
+    @ViewBuilder
+    private func unusedFooter(_ used: Bool) -> some View {
+        if !used {
+            Text(unusedNote)
+        }
+    }
 
     var body: some View {
         // 設定が変わったら、この画面を描き直す
@@ -310,23 +311,14 @@ struct WidgetPrefsEditor: View {
                 followSection
             }
             if editing {
+                // どのウィジェットの画面にも、同じ項目を同じ並びで出す
                 backgroundSection
-                if showSize {
-                    sizeSection
-                }
-                if showTime || showHours {
-                    timeSection
-                }
+                sizeSection
+                timeSection
                 calendarSection
-                if showMonth {
-                    monthSection
-                }
-                if showWeekRange || showAhead {
-                    tableSection
-                }
-                if showTwoWeek {
-                    twoWeekSection
-                }
+                monthSection
+                tableSection
+                twoWeekSection
             }
         }
         .navigationTitle(title)
@@ -363,18 +355,29 @@ struct WidgetPrefsEditor: View {
             if background == WidgetPrefs.photo {
                 photoRows
             }
-            if showPlate && background != WidgetPrefs.standard {
+            if background != WidgetPrefs.standard {
                 Picker("時刻つきの予定に敷く板", selection: bind(\.plate)) {
                     ForEach(WidgetPrefs.plates, id: \.self) { value in
                         Text(verbatim: value == 0 ? "敷かない" : "半透明の板 \(value)%").tag(value)
                     }
                 }
+                .disabled(!applies(.plate))
             }
         } header: {
             Text("背景")
         } footer: {
-            Text("色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は「週カレンダー」で、色や写真の背景のときに使います。")
+            Text(backgroundNote)
         }
+    }
+
+    private var backgroundNote: String {
+        var text = "色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
+        if kind == nil {
+            text += "週の時間割は、予定がもともと色の箱なので敷きません。"
+        } else if !applies(.plate) && current.background != WidgetPrefs.standard {
+            text += "このウィジェットは、予定がもともと色の箱なので敷きません。"
+        }
+        return text
     }
 
     private func percent(_ key: WritableKeyPath<WidgetPrefs, Int>) -> Binding<Double> {
@@ -511,6 +514,7 @@ struct WidgetPrefsEditor: View {
     @ViewBuilder
     private var sizeSection: some View {
         let size = current.size
+        let low: Double = kind?.minPoints ?? 6
         let top: Double = kind?.maxPoints ?? 20
         let pointsText = "大きさ " + String(format: "%g", current.points) + "pt"
         Section {
@@ -518,15 +522,11 @@ struct WidgetPrefsEditor: View {
                 ForEach(WidgetPrefs.sizes, id: \.self) { name in
                     Text(name).tag(name)
                 }
-                if showAuto {
-                    Text("自動").tag(WidgetPrefs.auto)
-                }
-                if showPoints {
-                    Text("数字で指定").tag(WidgetPrefs.custom)
-                }
+                Text("自動").tag(WidgetPrefs.auto)
+                Text("数字で指定").tag(WidgetPrefs.custom)
             }
-            if showPoints && size == WidgetPrefs.custom {
-                Stepper(value: bind(\.points), in: 6...top, step: 0.5) {
+            if size == WidgetPrefs.custom {
+                Stepper(value: bind(\.points), in: low...top, step: 0.5) {
                     Text(pointsText)
                 }
             }
@@ -534,42 +534,50 @@ struct WidgetPrefsEditor: View {
             Text("文字の大きさ")
         } footer: {
             if kind == nil {
-                Text("「今日の予定」などの小さなウィジェットは、文字の大きさが決まっています。「自動」は月カレンダーだけ、「数字で指定」は週カレンダー・月カレンダー・2週間カレンダーだけで使えます(使えないウィジェットは「標準」で出ます。2週間カレンダーは 14pt まで)。")
-            } else if showAuto {
-                Text("「自動」は、余白がなくなるよう、週ごとにいちばん大きく入る文字を選びます(最大 10pt)。")
+                Text("どのウィジェットにも効きます。「自動」は、予定が全部入るいちばん大きい文字にします(週の時間割と「2週間と今日」は、予定の箱の高さが時刻で決まるので「標準」で出ます)。「数字で指定」は予定名の大きさで、ウィジェットごとに使える範囲に収めます。")
+            } else if !applies(.autoSize) {
+                Text("このウィジェットは、予定の箱の高さが時刻で決まるので、「自動」は「標準」で出ます。")
+            } else {
+                Text("「自動」は、予定が全部入るいちばん大きい文字にします。")
             }
         }
     }
 
     // MARK: 時刻
 
-    @ViewBuilder
     private var timeSection: some View {
         Section {
-            if showTime {
-                Picker("開始時刻の見せ方", selection: bind(\.time)) {
-                    Text("出さない").tag("off")
-                    Text("予定名の前に時刻").tag("B")
-                    Text("時刻が上、予定名が下").tag("C")
-                    Text("「時」だけ").tag("D")
-                }
+            Picker("開始時刻の見せ方", selection: bind(\.time)) {
+                Text("おまかせ").tag("auto")
+                Text("出さない").tag("off")
+                Text("予定名の前に時刻").tag("B")
+                Text("時刻が上、予定名が下").tag("C")
+                Text("「時」だけ").tag("D")
             }
-            if showHours {
-                Picker("時間割に出す時間帯", selection: bind(\.hours)) {
-                    Text("自動(予定に合わせる)").tag("auto")
-                    Text("7時〜22時").tag("7-22")
-                    Text("8時〜20時").tag("8-20")
-                    Text("9時〜19時").tag("9-19")
-                    Text("0時〜24時").tag("0-24")
-                }
+            .disabled(!applies(.time))
+            Picker("時間割や帯に出す時間帯", selection: bind(\.hours)) {
+                Text("自動(予定に合わせる)").tag("auto")
+                Text("7時〜22時").tag("7-22")
+                Text("8時〜20時").tag("8-20")
+                Text("9時〜19時").tag("9-19")
+                Text("0時〜24時").tag("0-24")
             }
+            .disabled(!applies(.hours))
         } header: {
             Text("時刻")
         } footer: {
-            if kind == nil {
-                Text("開始時刻の見せ方は「週カレンダー」と「月カレンダー」に、時間帯は「週の時間割」と「2週間と今日」に反映します。")
-            }
+            Text(timeNote)
         }
+    }
+
+    private var timeNote: String {
+        var text = "「おまかせ」は、ウィジェットごとの標準の出し方です(今日の予定は時刻あり、これから1週間は「時」だけ、カレンダーは出さない)。"
+        if kind == nil {
+            text += "時間割の形のウィジェットは、いつも時刻の位置に並べるので変わりません。時間帯は、時刻の軸があるウィジェット(今日の予定・今日と今月の帯、週の時間割、2週間と今日)に効きます。"
+        } else if !applies(.time) || !applies(.hours) {
+            text += unusedNote
+        }
+        return text
     }
 
     // MARK: カレンダー
@@ -626,57 +634,84 @@ struct WidgetPrefsEditor: View {
         }
     }
 
-    // MARK: ウィジェットごとの項目
+    // MARK: 一部のウィジェットだけに当てはまる項目(ほかのウィジェットの画面では薄くなる)
 
     private var monthSection: some View {
-        Section("月カレンダー") {
+        Section {
             Picker("表示する期間", selection: bind(\.monthRange)) {
                 Text("今週から4週間").tag("weeks")
                 Text("今月").tag("month")
             }
+            .disabled(!applies(.monthRange))
             Picker("文字の大きさのそろえ方", selection: bind(\.monthAlign)) {
                 Text("週ごとにそろえる").tag("week")
                 Text("月全体でそろえる").tag("month")
                 Text("設定の大きさで固定").tag("fixed")
                 Text("日ごとに変える").tag("day")
             }
+            .disabled(!applies(.monthAlign))
+        } header: {
+            Text("月カレンダー")
+        } footer: {
+            unusedFooter(applies(.monthRange))
         }
     }
 
     @ViewBuilder
     private var tableSection: some View {
-        if showWeekRange {
-            Section("週の時間割") {
-                Picker("表示する7日間", selection: bind(\.weekRange)) {
-                    Text("今週").tag("week")
-                    Text("今日から7日間").tag("today")
-                }
+        Section {
+            Picker("表示する7日間", selection: bind(\.weekRange)) {
+                Text("おまかせ").tag("auto")
+                Text("今週").tag("week")
+                Text("今日から7日間").tag("today")
+            }
+            .disabled(!applies(.weekRange))
+        } header: {
+            Text("週の時間割・週カレンダー")
+        } footer: {
+            if applies(.weekRange) {
+                Text("「おまかせ」は、週の時間割が今週、週カレンダーが今日から7日間です。")
+            } else {
+                Text(unusedNote)
             }
         }
-        if showAhead {
-            Section("2週間と今日") {
-                Picker("下の時間割に出す日", selection: bind(\.ahead)) {
-                    Text("今日").tag(0)
-                    Text("明日").tag(1)
-                    Text("あさって").tag(2)
-                    Text("3日後").tag(3)
-                    Text("4日後").tag(4)
-                    Text("5日後").tag(5)
-                    Text("6日後").tag(6)
-                }
+        Section {
+            Picker("下の時間割に出す日", selection: bind(\.ahead)) {
+                Text("今日").tag(0)
+                Text("明日").tag(1)
+                Text("あさって").tag(2)
+                Text("3日後").tag(3)
+                Text("4日後").tag(4)
+                Text("5日後").tag(5)
+                Text("6日後").tag(6)
             }
+            .disabled(!applies(.ahead))
+        } header: {
+            Text("2週間と今日")
+        } footer: {
+            unusedFooter(applies(.ahead))
         }
     }
 
     private var twoWeekSection: some View {
-        Section("2週間カレンダー") {
+        Section {
             Picker("並べ方", selection: bind(\.twoWeekLayout)) {
                 Text("3日間を縦に並べる").tag("list")
                 Text("今日を大きく").tag("focus")
             }
+            .disabled(!applies(.twoWeekLayout))
             Picker("2週間のカレンダーの位置", selection: bind(\.twoWeekPlace)) {
                 Text("上").tag("top")
                 Text("下").tag("bottom")
+            }
+            .disabled(!applies(.twoWeekPlace))
+        } header: {
+            Text("2週間カレンダー・2週間と今日")
+        } footer: {
+            if kind == nil {
+                Text("並べ方は「2週間カレンダー」に、位置は「2週間と今日」にも効きます。")
+            } else {
+                unusedFooter(applies(.twoWeekLayout) && applies(.twoWeekPlace))
             }
         }
     }

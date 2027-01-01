@@ -39,15 +39,33 @@ struct DuoFaceColors {
 
 enum DuoRender {
     /// 文字の大きさの設定を、このウィジェットで使える形に直す。
-    /// 「自動」は月カレンダーだけ、「数字で指定」は週カレンダー・月カレンダー・2 週間カレンダーだけ。使えないときは「標準」
+    /// 「自動」(予定が全部入るいちばん大きい文字)は、時間割の 2 種類では決まらないので「標準」にする
     static func sizeName(_ prefs: WidgetPrefs, _ kind: DuoWidgetKind) -> String {
         if prefs.size == WidgetPrefs.auto {
-            return kind.hasAutoSize ? WidgetPrefs.auto : "標準"
-        }
-        if prefs.size == WidgetPrefs.custom {
-            return kind.hasPoints ? WidgetPrefs.custom : "標準"
+            return kind.uses(.autoSize) ? WidgetPrefs.auto : "標準"
         }
         return prefs.size
+    }
+
+    /// 数字で決めた文字の大きさ(pt)。そのウィジェットで使える範囲に収める
+    static func points(_ prefs: WidgetPrefs, _ kind: DuoWidgetKind) -> Double {
+        max(kind.minPoints, min(kind.maxPoints, prefs.points))
+    }
+
+    /// 文字の大きさを全体の拡大・縮小で変えるウィジェット(小と中の 5 種類)の倍率。name = 大きさの名前
+    static func zoomOf(_ prefs: WidgetPrefs, _ kind: DuoWidgetKind, _ name: String) -> Double {
+        if name == "小" { return 0.88 }
+        if name == "大" { return 1.12 }
+        if name == "特大" { return 1.25 }
+        if name == WidgetPrefs.custom {
+            return points(prefs, kind) / kind.baseText
+        }
+        return 1
+    }
+
+    /// 「自動」のときに試す大きさ(大きいほうから)
+    static func sizeNames(_ prefs: WidgetPrefs) -> [String] {
+        prefs.size == WidgetPrefs.auto ? ["特大", "大", "標準", "小"] : [prefs.size]
     }
 
     /// ウィジェットの中身を組み立てる。
@@ -68,17 +86,19 @@ enum DuoRender {
         let photoText = Double(max(40, min(100, prefs.photoText))) / 100
         WK.usePalette(background, photoWhite: photoWhite, photoText: photoText)
 
-        let env = WEnv(entry: entry, dark: dark, scale: scale, prefs: prefs, background: background)
+        let plain = WEnv(entry: entry, dark: dark, scale: scale, prefs: prefs, background: background)
         if !entry.canRead {
-            return WK.message("カレンダーを読めません。\nDuoカレンダーを開いて、カレンダーへのアクセスを許可してください。", url: env.appURL())
+            return WK.message("カレンダーを読めません。\nDuoカレンダーを開いて、カレンダーへのアクセスを許可してください。", url: plain.appURL())
         }
-        let root = build(env, kind)
+        let root: WNode = kind.zooms
+            ? zoomed(entry: entry, kind: kind, prefs: prefs, background: background, dark: dark, scale: scale)
+            : build(plain, kind)
         if let picture = photo {
             root.backgroundPhoto = picture
             let strength = CGFloat(max(0, min(80, prefs.photoShade))) / 100
             root.backgroundShade = photoWhite ? UIColor(white: 0, alpha: strength) : UIColor(white: 1, alpha: strength)
-        } else if !kind.hasSize {
-            // 色を決めるだけで、大きさや開始時刻の設定を持たないウィジェット
+        } else if kind.zooms {
+            // 小と中の 5 種類は、色の背景を上から下へ少し変えて塗る
             root.backgroundGradient = [WK.BG, WK.BG_BOTTOM]
         }
         return root
@@ -91,6 +111,39 @@ enum DuoRender {
         let top: UIColor = root.backgroundGradient.first?.ui(dark) ?? background
         let bottom: UIColor = root.backgroundGradient.last?.ui(dark) ?? background
         return DuoFaceColors(top: top, bottom: bottom)
+    }
+
+    /// 小と中の 5 種類。文字の大きさは、全体の拡大・縮小で変える:
+    /// 幅と高さを倍率で割った場所に組み立てて、出すときに倍率ぶん拡大(縮小)する。
+    /// 「自動」は、予定が全部入るいちばん大きい倍率を探す
+    private static func zoomed(entry: DuoEntry, kind: DuoWidgetKind, prefs: WidgetPrefs, background: String, dark: Bool, scale: Double) -> WNode {
+        var last: WNode = WNode.listWidget()
+        for name in sizeNames(prefs) {
+            let zoom = zoomOf(prefs, kind, name)
+            let env = WEnv(entry: entry, dark: dark, scale: scale, prefs: prefs, background: background, zoom: zoom)
+            var overflow = 0
+            let made: WNode
+            switch kind {
+            case .todaySmall, .todayMonth:
+                let b = TodayBuilder(env: env, wide: kind == .todayMonth)
+                made = b.build()
+                overflow = b.overflow
+            case .nextWeek:
+                let b = NextWeekBuilder(env: env)
+                made = b.build()
+                overflow = b.overflow
+            case .timetable, .timetableTitles, .weekCalendar, .monthXL, .weekTimetableXL, .twoWeeksTodayXL, .twoWeeksXL:
+                let b = TimetableBuilder(env: env, wrap: kind == .timetableTitles)
+                made = b.build()
+                overflow = b.overflow
+            }
+            made.zoom = zoom
+            last = made
+            if overflow == 0 {
+                break
+            }
+        }
+        return last
     }
 
     /// アプリの設定画面で決めた内容を、それぞれのウィジェットの組み立てに渡す
@@ -109,30 +162,44 @@ enum DuoRender {
             return TimetableBuilder(env: env, wrap: true).build()
         case .weekCalendar:
             var o = WeekCalendarBuilder.Options()
-            o.size = sizeName(prefs, kind)
-            o.points = max(6, min(kind.maxPoints, prefs.points))
+            o.points = points(prefs, kind)
             o.photoText = env.photoText
-            o.time = prefs.time
+            // おまかせは「出さない」
+            o.time = WK.timeStyle(env, "off")
+            // おまかせは「今日から 7 日間」
+            o.range = prefs.weekRange == "week" ? "week" : "today"
             o.background = env.background
             o.plate = prefs.plate
             o.photoWhite = env.photoWhite
-            return WeekCalendarBuilder(env: env, options: o).build()
+            // 「自動」は、予定が全部入るいちばん大きい文字を探す
+            var last: WNode = WNode.listWidget()
+            for name in sizeNames(prefs) {
+                o.size = name
+                let b = WeekCalendarBuilder(env: env, options: o)
+                last = b.build()
+                if b.overflow == 0 {
+                    break
+                }
+            }
+            return last
         case .monthXL:
             var o = MonthXLBuilder.Options()
             o.size = sizeName(prefs, kind)
-            o.points = max(6, min(kind.maxPoints, prefs.points))
+            o.points = points(prefs, kind)
             o.photoText = env.photoText
             o.range = prefs.monthRange
             o.align = prefs.monthAlign
-            o.time = prefs.time
+            o.time = WK.timeStyle(env, "off")
             o.background = env.background
             o.photoWhite = env.photoWhite
             return MonthXLBuilder(env: env, options: o).build()
         case .weekTimetableXL:
             var o = WeekTimetableXLBuilder.Options()
-            o.range = prefs.weekRange
+            // おまかせは「今週」
+            o.range = prefs.weekRange == "today" ? "today" : "week"
             o.hours = prefs.hours
             o.size = sizeName(prefs, kind)
+            o.points = points(prefs, kind)
             o.photoText = env.photoText
             o.background = env.background
             o.photoWhite = env.photoWhite
@@ -142,6 +209,8 @@ enum DuoRender {
             o.ahead = prefs.ahead
             o.hours = prefs.hours
             o.size = sizeName(prefs, kind)
+            o.points = points(prefs, kind)
+            o.place = prefs.twoWeekPlace
             o.photoText = env.photoText
             o.background = env.background
             o.photoWhite = env.photoWhite
@@ -151,7 +220,7 @@ enum DuoRender {
             o.layout = prefs.twoWeekLayout
             o.place = prefs.twoWeekPlace
             o.size = sizeName(prefs, kind)
-            o.points = max(6, min(kind.maxPoints, prefs.points))
+            o.points = points(prefs, kind)
             o.photoText = env.photoText
             o.background = env.background
             o.photoWhite = env.photoWhite

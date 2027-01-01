@@ -15,11 +15,18 @@ final class TodayBuilder {
     let PAD_TOP: Double = 11
     /// 左側(今日の予定)の中身の横幅
     let WIDTH: Double
-    let ROW_H: Double = 15.5
+    /// 予定 1 行の高さ。時刻を予定名の上に出すときは 2 行ぶん
+    let ROW_H: Double
     let CHIP_H: Double = 14
-    /// 帯に出す時間。外にはみ出す予定がある日は、自動で広げる
-    let DAY_FROM: Int = 7
-    let DAY_TO: Int = 22
+    /// 帯に出す時間(設定の「時間帯」。自動は 7〜22 時)。外にはみ出す予定がある日は、自動で広げる
+    let DAY_FROM: Int
+    let DAY_TO: Int
+    /// 開始時刻の見せ方("off"・"B"・"C"・"D")。おまかせは「予定名の前に時刻」
+    let TIME: String
+    /// 時刻つきの予定に敷く半透明の板(敷かないときは nil)
+    let PLATE: WColor?
+    /// 入りきらなかった予定の数(文字の大きさ「自動」で使う)
+    var overflow: Int = 0
 
     /// 右のカレンダーの週の始まり。0 = 日曜、1 = 月曜
     let FIRST_DAY: Int = 0
@@ -37,6 +44,19 @@ final class TodayBuilder {
         let cal = max(126, env.width - 24 - max(60, left) - 15)
         CAL_W = cal
         COL_W = (cal / 7).rounded(.down)
+        let style = WK.timeStyle(env, "B")
+        TIME = style
+        ROW_H = style == "C" ? 26 : 15.5
+        PLATE = WK.plate(env)
+        var from = 7
+        var to = 22
+        let span = env.prefs.hours.split(separator: "-")
+        if span.count == 2, let a = Int(span[0]), let b = Int(span[1]), b > a {
+            from = a
+            to = b
+        }
+        DAY_FROM = from
+        DAY_TO = to
     }
 
     // MARK: 部品
@@ -242,22 +262,46 @@ final class TodayBuilder {
 
     private func addEvent(_ w: WNode, _ e: WEvent, _ more: Int) {
         let row = addLine(w, ROW_H)
+        if let plate = PLATE {
+            row.backgroundColor = plate
+            row.cornerRadius = 4
+        }
         WK.addBox(row, 6, 6, WK.colorOf(e), 3)
         row.addSpacer(4)
-        let time = WK.addBox(row, 29, ROW_H)
-        time.layoutHorizontally()
-        time.centerAlignContent()
         // 昨日から続いている予定は、終わる時刻を出す
-        let label = e.startDate < env.today ? "〜" + WK.clock(e.endDate) : WK.clock(e.startDate)
-        WK.addText(time, label, WFont.systemFont(10), WK.SUB).minimumScaleFactor = 0.7
-        time.addSpacer()
-        row.addSpacer(3)
+        let carried = e.startDate < env.today
+        var label: String = carried ? "〜" + WK.clock(e.endDate) : WK.clock(e.startDate)
+        if TIME == "D" && !carried {
+            // 「時」だけ
+            label = String(Int(D.hours(e.startDate).rounded(.down)))
+        }
         // 予定名が長くても「+2」が押し出されないよう、予定名の幅を決めておく
-        let name = WK.addBox(row, WIDTH - 42 - (more > 0 ? 24 : 0), ROW_H)
-        name.layoutHorizontally()
-        name.centerAlignContent()
-        WK.addText(name, WK.title(e), WFont.semiboldSystemFont(11), WK.INK)
-        name.addSpacer()
+        let moreW: Double = more > 0 ? 24 : 0
+        if TIME == "C" {
+            // 上に時刻、下に予定名
+            let room = WIDTH - 10 - moreW
+            let box = WK.addBox(row, room, ROW_H)
+            box.layoutVertically()
+            WK.addFlushText(box, room, 11, label, WFont.systemFont(9), WK.SUB)
+            WK.addFlushText(box, room, 14, WK.fitText(WK.title(e), 11, room), WFont.semiboldSystemFont(11), WK.INK)
+        } else {
+            var used: Double = 10
+            if TIME != "off" {
+                let timeW: Double = (TIME == "D" && !carried) ? 15 : 29
+                let time = WK.addBox(row, timeW, ROW_H)
+                time.layoutHorizontally()
+                time.centerAlignContent()
+                WK.addText(time, label, WFont.systemFont(10), WK.SUB).minimumScaleFactor = 0.7
+                time.addSpacer()
+                row.addSpacer(3)
+                used += timeW + 3
+            }
+            let name = WK.addBox(row, WIDTH - used - moreW, ROW_H)
+            name.layoutHorizontally()
+            name.centerAlignContent()
+            WK.addText(name, WK.title(e), WFont.semiboldSystemFont(11), WK.INK)
+            name.addSpacer()
+        }
         if more > 0 {
             row.addSpacer()
             WK.addText(row, "+" + String(more), WFont.boldSystemFont(9.5), WK.SUB)
@@ -430,12 +474,14 @@ final class TodayBuilder {
                 chips = packChips(whole, 2)
             }
             chipRows = chips.lines.count
+            overflow += chips.more
             addChips(w, chips.lines, chips.more)
             w.addSpacer(4)
         }
         let rows = max(1, fit(chipRows))
         if !rest.isEmpty {
             let shown = Array(rest.prefix(rows))
+            overflow += rest.count - shown.count
             for (i, e) in shown.enumerated() {
                 addEvent(w, e, i == shown.count - 1 ? rest.count - shown.count : 0)
             }

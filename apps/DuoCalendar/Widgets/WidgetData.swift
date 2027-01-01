@@ -180,7 +180,8 @@ struct WEnv {
     /// 写真の上の文字の濃さ(0.4〜1)
     let photoText: Double
 
-    init(entry: DuoEntry, dark: Bool, scale: Double, prefs: WidgetPrefs, background: String) {
+    /// zoom = 全体の拡大・縮小の倍率。1 以外のときは、幅と高さを zoom で割った場所に組み立てる(出すときに zoom 倍する)
+    init(entry: DuoEntry, dark: Bool, scale: Double, prefs: WidgetPrefs, background: String, zoom: Double = 1) {
         now = entry.date
         today = D.day(entry.date)
         tomorrow = D.addDays(D.day(entry.date), 1)
@@ -192,10 +193,12 @@ struct WEnv {
         photoText = Double(max(40, min(100, prefs.photoText))) / 100
         // ウィジェットに出さないカレンダー。アプリと同じにするか、ウィジェットだけの決め方にするか
         hidden = Set(prefs.sameCalendars ? entry.settings.hidden : prefs.hidden)
-        width = Double(entry.size.width)
-        height = Double(entry.size.height)
+        let z = max(0.5, min(2, zoom))
+        width = Double(entry.size.width) / z
+        height = Double(entry.size.height) / z
         self.dark = dark
-        self.scale = scale
+        // 拡大して出すときは、絵をそのぶん細かく描いておく
+        self.scale = scale * max(1, z)
     }
 
     /// a から b までにかかる予定(表示しないカレンダーのものは除く)
@@ -286,6 +289,32 @@ enum WK {
             LINE = WColor("#ececf0", "#36363a")
             NOW_EDGE = WColor("#ffffff", "#1c1c1e")
         }
+    }
+
+    /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の色。敷かないとき(標準の背景、設定が「敷かない」)は nil
+    static func plate(_ env: WEnv) -> WColor? {
+        let value = env.prefs.plate
+        if value <= 0 { return nil }
+        let a = CGFloat(Double(value) / 100)
+        let black = UIColor(white: 0, alpha: a)
+        let white = UIColor(white: 1, alpha: a)
+        if env.background == WidgetPrefs.photo {
+            // 文字が白いところは暗い板、黒いところは白い板
+            return WColor(env.photoWhite ? black : white)
+        }
+        if let theme = WeekCalendarBuilder.THEMES[env.background] {
+            return WColor(light: theme.deep ? black : white, dark: black)
+        }
+        return nil
+    }
+
+    /// 開始時刻の見せ方("off"・"B"・"C"・"D")。設定が「おまかせ」のときは、そのウィジェットの標準 standard にする
+    static func timeStyle(_ env: WEnv, _ standard: String) -> String {
+        let chosen = env.prefs.time
+        if chosen == "off" || chosen == "B" || chosen == "C" || chosen == "D" {
+            return chosen
+        }
+        return standard
     }
 
     /// 背景の写真を読む。ウィジェットの形(ほぼ正方形・横長・縦長)に合わせて切り抜いたものを、アプリが共有の置き場所に置いている。
