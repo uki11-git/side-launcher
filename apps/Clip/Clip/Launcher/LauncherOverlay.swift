@@ -319,7 +319,7 @@ struct MagnifyDesign: View {
                 let far = hotIndex.map { abs($0 - index) } ?? 9
                 CircleSymbol(symbol: item.symbol, side: rect.width, color: far == 0 ? theme.onStrong : theme.ink)
                     .glassEffect(far == 0 ? Glass.regular.tint(theme.strong) : Glass.regular, in: .circle)
-                    .scaleEffect(far == 0 ? 1.5 : far == 1 ? 1.14 : 1)
+                    .scaleEffect(far == 0 ? 1.45 : far == 1 ? 1.08 : 1)
                     .offset(x: inward * layout.scale * (far == 0 ? 30 : far == 1 ? 9 : 0))
                     .animation(.snappy(duration: 0.16), value: far)
                     .launcherButton(item.title) { open(item) }

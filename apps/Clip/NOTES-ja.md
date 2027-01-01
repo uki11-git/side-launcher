@@ -59,3 +59,5 @@ Riley Testut さんが公開している Clip（https://github.com/rileytestut/C
 - 時計や電池の列がない向き(開いた縦持ちなど)では、一覧の右を 76pt 空けて、そこに列を置く。
 - アプリの並びは MyClip 側に新しく持つ(単体のランチャーの並びは引き継げない)。
 - サイドボタンからの起動(版 1.4): 識別子 `com.uki11.clip` に Side Button Access を付け、`Clip.entitlements` の権限と `ActivateLauncherIntent` で受ける。これに合わせて、対応 iOS の下限を 26.2 にした(部品のビルドも同じ値で上書き)。
+- 版 1.4.1: 戻るたびに「○○からペースト」と出るのを直した。前に確かめたコピーかどうかを、中身を読まずに `UIPasteboard.changeCount` で見分ける(`DatabaseManager.hasUncheckedPasteboard`)。ショートカット経由で保存できたときも、確かめ済みにする。
+- 版 1.4.1: 画面収録などの印が出ると時計と電池が下へずれ、列の一番上のボタンに重なっていた(録画で確認)。列の上端を 212 に下げ、間隔だけを詰めた(丸の大きさは同じ)。

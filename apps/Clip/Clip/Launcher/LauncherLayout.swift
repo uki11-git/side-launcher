@@ -8,7 +8,7 @@ struct LauncherLayout: Equatable {
     var insets: UIEdgeInsets = .zero
 
     /// ボタンの列の、もともとの高さ
-    private static let columnHeight: CGFloat = 472
+    private static let columnHeight: CGFloat = 440
 
     /// 時計や電池が並ぶ列があるか(iPhone Duo の閉じた状態と、開いた横向き)
     var hasRail: Bool { max(insets.left, insets.right) >= 60 }
@@ -23,13 +23,24 @@ struct LauncherLayout: Equatable {
         return trailing ? size.width - 48 : 48
     }
 
-    /// 時計や電池の表示のすぐ下
+    /// 閉じた状態の縦持ちか
+    private var isClosed: Bool { size.height > 660 && size.width < 600 }
+
+    /// 時計や電池の表示のすぐ下。
+    /// 閉じた状態では、画面収録などの印が上に出ると、時計と電池が下へずれる(電池の下端が約 208)。その分も空けておく
     var top: CGFloat {
         guard hasRail else { return max(insets.top, 20) + 8 }
-        return size.height > 660 && size.width < 600 ? 176 : 128
+        return isClosed ? 212 : 128
     }
 
-    var bottom: CGFloat { size.height - max(insets.bottom, 24) }
+    /// ダイヤルの輪の上端。触れている間だけ出るので、ふだんの電池の位置に合わせる
+    var dialTop: CGFloat {
+        guard hasRail, trailing else { return top + 24 }
+        return isClosed ? 164 : 116
+    }
+
+    /// 時計や電池の列の中では、iOS 標準のボタンと同じく、画面の下から 24 まで使う
+    var bottom: CGFloat { size.height - (hasRail ? 24 : max(insets.bottom, 24)) }
 
     /// 縦が足りない向きでは、全体を同じ割合で縮める
     var scale: CGFloat { min(1, max(0.5, (bottom - top) / Self.columnHeight)) }
@@ -45,10 +56,10 @@ struct LauncherLayout: Equatable {
 
     /// 上に並ぶ丸(0: 選択、1: 設定)
     func control(_ index: Int, design: LauncherDesign, count: Int) -> CGRect {
-        var y = origin + (22 + 58 * CGFloat(index)) * scale
+        var y = origin + (22 + 52 * CGFloat(index)) * scale
         if design == .dial {
             // ダイヤルのボタンに重ならないように、その上に置く
-            let limit = dial(count: count).center.y - (86 + 58 * CGFloat(1 - index)) * scale
+            let limit = dial(count: count).center.y - (86 + 52 * CGFloat(1 - index)) * scale
             y = min(y, limit)
         }
         return square(centerY: y, side: 44 * scale)
@@ -58,19 +69,19 @@ struct LauncherLayout: Equatable {
 
     /// 0 は「…」、1 からがアプリ
     func circle(_ index: Int) -> CGRect {
-        square(centerY: origin + (22 + 60 * CGFloat(index)) * scale, side: 44 * scale)
+        square(centerY: origin + (22 + 56 * CGFloat(index)) * scale, side: 44 * scale)
     }
 
     // MARK: カプセル
 
     func capsule(rows: Int) -> CGRect {
-        let height = (50 * CGFloat(rows) + 8) * scale
+        let height = (46 * CGFloat(rows) + 8) * scale
         return CGRect(x: midX - 24 * scale, y: bottom - height, width: 48 * scale, height: height)
     }
 
     func capsuleCell(_ index: Int, rows: Int) -> CGRect {
         let frame = capsule(rows: rows)
-        return CGRect(x: frame.minX, y: frame.minY + (4 + 50 * CGFloat(index)) * scale, width: frame.width, height: 50 * scale)
+        return CGRect(x: frame.minX, y: frame.minY + (4 + 46 * CGFloat(index)) * scale, width: frame.width, height: 46 * scale)
     }
 
     // MARK: 引き出し
@@ -139,8 +150,7 @@ struct DialShape: Equatable {
     init(layout: LauncherLayout, count: Int) {
         self.count = count
         let size = layout.size
-        // 時計と電池の列が右にあるときは、その下に輪を収める
-        let top = layout.hasRail && layout.trailing ? layout.top - 12 : layout.top + 24
+        let top = layout.dialTop
         radius = max(60, min(250, size.width * 0.5, (size.height - top - 16) / 2))
         center = CGPoint(x: size.width, y: min(size.height - 16 - radius, max(top + radius, size.height * 0.55)))
         let few = count < 6
