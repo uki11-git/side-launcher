@@ -13,7 +13,8 @@ struct ActivateLauncherIntent: AppIntent {
     static let title: LocalizedStringResource = "ランチャーを開く"
     static let description = IntentDescription("サイドボタンからランチャーを開きます。")
     static let isDiscoverable = true
-    static var supportedModes: IntentModes = LauncherDisplayMode.current == .popup ? .background : .foreground
+    // 最初の値は決め打ちで書く(ビルド時にこの値が読み取られるため)。実際の値は init と設定の変更時に合わせる
+    static var supportedModes: IntentModes = .foreground
 
     /// 設定が変わったときと、呼ばれる直前に、前面で起動するか裏で起動するかを合わせる
     static func applyDisplayMode() {
@@ -28,7 +29,10 @@ struct ActivateLauncherIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         if LauncherDisplayMode.current == .popup {
             // 実験: 今の画面の上に、ボタン付きのパネルを出す。閉じられたときのエラーは無視する
-            _ = try? await requestConfirmation(actionName: .continue, snippetIntent: LauncherMenuSnippetIntent())
+            do {
+                try await requestConfirmation(actionName: .continue, snippetIntent: LauncherMenuSnippetIntent())
+            } catch {
+            }
             return .result()
         }
         NotificationCenter.default.post(name: .launcherDidActivate, object: nil)
