@@ -515,6 +515,13 @@ private extension HistoryViewController
     @objc func willEnterForeground(_ notification: Notification)
     {
         self.startUpdating()
+        
+        // 自分用の追加: アプリが裏にいる間にショートカット経由で保存された分が、
+        // 中身が空のまま・低い行の高さのまま・「No Clippings」が重なったまま表示されることがある。
+        // 前面に戻るたびに、保存先から読み直して、行の高さも計算し直す。
+        DatabaseManager.shared.persistentContainer.viewContext.refreshAllObjects()
+        self.cachedHeights.removeAll()
+        self.tableView.reloadData()
     }
     
     @objc func settingsDidChange(_ notification: Notification)
