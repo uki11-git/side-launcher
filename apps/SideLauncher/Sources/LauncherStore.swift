@@ -53,12 +53,12 @@ final class LauncherStore: ObservableObject {
         } else {
             items = Self.defaultItems
         }
-        // init の中の代入では didSet が動かないので、置き換えた結果をここで保存する
-        UserDefaults.standard.set(true, forKey: Self.clockMigratedKey)
-        if let data = try? JSONEncoder().encode(items) {
-            UserDefaults.standard.set(data, forKey: Self.itemsKey)
-        }
         placement = UserDefaults.standard.string(forKey: Self.placementKey).flatMap(LauncherPlacement.init(rawValue:)) ?? .bottomTrailing
+
+        // init の中の代入では didSet が動かないので、置き換えた結果をここで保存する
+        // (すべてのプロパティに値が入ったあとでないと items を読めないため、最後に置く)
+        save()
+        UserDefaults.standard.set(true, forKey: Self.clockMigratedKey)
     }
 
     private static let clockMigratedKey = "launcherClockMigrated"
