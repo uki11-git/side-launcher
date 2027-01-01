@@ -126,8 +126,6 @@ final class CalendarStore {
 
     private(set) var panel: PanelState? = nil
     var modal: Modal? = nil
-    /// 下から出した「その日の予定」が、画面の下から隠している高さ(月表示が、選んだ週をずらして見せるのに使う)
-    private(set) var panelCover: CGFloat = 0
     private(set) var toast: ToastItem? = nil
     /// 下の帯を小さく畳んでいるか
     private(set) var dockIn: Bool = false
@@ -1095,22 +1093,39 @@ final class CalendarStore {
         panel?.day
     }
 
+    /// その日が、いまの画面に見えているか
+    private func isVisible(_ d: Date) -> Bool {
+        switch view {
+        case .day:
+            return d == dayAt
+        case .week:
+            return d >= anchor && d <= D.addDays(anchor, 6)
+        case .month:
+            let page = pageAt(0)
+            return d >= page.start && d < D.addDays(page.start, page.weeks * 7)
+        case .list:
+            return d >= shown && d < D.addMonths(shown, 2)
+        }
+    }
+
     func setView(_ v: ViewMode) {
         showDock()
         if v == view { return }
         let from = seen
-        let focus = focusDay
+        // 「その日の予定」を出していて、その日が見えているなら、その日へ移る
+        let picked = panel.flatMap { isVisible($0.day) ? $0.day : nil }
+        let focus = picked ?? focusDay
         let wasDay = view == .day
         if v == .week {
             anchor = D.sunday(focus)
             weekRef = focus
         } else if v == .day {
-            // 前に見ていた日が、いま見ている週(月)の中にあれば、その日に戻る。なければ今日か、その週(月)の最初の日
+            // 前に見ていた日(月やリストで最後に押した日も含む)が、いま見ている週(月)の中にあれば、その日に戻る。なければ今日か、その週(月)の最初の日
             let keep: Bool
-            if view == .week {
-                keep = dayAt >= anchor && dayAt <= D.addDays(anchor, 6)
+            if picked != nil {
+                keep = false
             } else {
-                keep = D.sameMonth(dayAt, shown)
+                keep = isVisible(dayAt)
             }
             if !keep {
                 dayAt = focus
@@ -1195,6 +1210,14 @@ final class CalendarStore {
 
     // MARK: - その日の予定
 
+    /// 月やリストで日を選んだとき(押した・はらった)。あとで日ビューに切り替えたら、その日を出す
+    func pickDay(_ d: Date, key: String? = nil) {
+        openDay(d, key: key)
+        if view == .month || view == .list {
+            dayAt = D.day(d)
+        }
+    }
+
     func openDay(_ d: Date, key: String? = nil) {
         let day = D.day(d)
         let next = PanelState(day: day, eventKey: key, direct: key != nil)
@@ -1231,12 +1254,6 @@ final class CalendarStore {
         }
     }
 
-    func setPanelCover(_ h: CGFloat) {
-        if abs(panelCover - h) > 0.5 {
-            panelCover = h
-        }
-    }
-
     func closePanel() {
         if panel != nil {
             panel = nil
@@ -1248,16 +1265,21 @@ final class CalendarStore {
         guard let cur = panel?.day else { return }
         let d = D.addDays(cur, n)
         if view == .month {
-            let page = pageAt(0)
-            let inside = d >= page.start && d < D.addDays(page.start, page.weeks * 7)
-            if !inside {
-                shown = D.firstOfMonth(d)
-                rollTo(d, byMonth: true)
-                navVersion += 1
-                ensureLoaded()
+            // 見えている範囲の外へ出たときだけでなく、月をまたいだときも、月表示と見出しをその月に替える
+            let crossed = !D.sameMonth(cur, d) && !D.sameMonth(shown, d)
+            if !isVisible(d) || crossed {
+                let side = n > 0 ? 1 : -1
+                if D.sameMonth(pageAt(side).ref, d), let slide = monthSlide, slide(side) {
+                    // 指でめくったときと同じ動きで送る(見ている月は、送り終えたときに変わる)
+                } else {
+                    shown = D.firstOfMonth(d)
+                    rollTo(d, byMonth: true)
+                    navVersion += 1
+                    ensureLoaded()
+                }
             }
         }
-        openDay(d)
+        pickDay(d)
     }
 
     // MARK: - 重ねて出す画面

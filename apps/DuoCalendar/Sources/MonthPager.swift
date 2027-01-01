@@ -382,10 +382,6 @@ final class MonthPagerView: UIView, UIScrollViewDelegate {
     /// 前後 100 年ぶんのページを、あらかじめ並べたことにしておく(実際に作るのは、見えている前後の数枚だけ)
     private static let pageCount = 2401
 
-    /// 帯を入れる箱。「その日の予定」で下が隠れるとき、これを上へずらす
-    private let holder = UIView()
-    private var shift: CGFloat = 0
-    private var cover: CGFloat = 0
     private let scroll = UIScrollView()
     private var tiles: [Int: MonthTileView] = [:]
     private var current = 1200
@@ -409,9 +405,7 @@ final class MonthPagerView: UIView, UIScrollViewDelegate {
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.backgroundColor = .clear
         scroll.delegate = self
-        clipsToBounds = true
-        addSubview(holder)
-        holder.addSubview(scroll)
+        addSubview(scroll)
         scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
         store.monthSlide = { [weak self] n in
             self?.slide(by: n) ?? false
@@ -433,61 +427,15 @@ final class MonthPagerView: UIView, UIScrollViewDelegate {
             // 画面の大きさや向きが変わった: 同じページが見えるよう、位置を合わせ直す
             laidSize = size
             quiet = true
-            // ずらしている間は frame を使えないので、大きさと中心で決める
-            holder.bounds = CGRect(origin: .zero, size: size)
-            holder.center = CGPoint(x: size.width / 2, y: size.height / 2)
-            scroll.frame = CGRect(origin: .zero, size: size)
+            scroll.frame = bounds
             scroll.contentSize = CGSize(width: size.width * CGFloat(MonthPagerView.pageCount), height: size.height)
             scroll.contentOffset = CGPoint(x: CGFloat(current) * size.width, y: 0)
             quiet = false
             for (index, tile) in tiles {
                 tile.frame = tileFrame(index)
             }
-            updateShift(animated: false)
         }
         updateTiles()
-    }
-
-    /// 選んだ日の週が「その日の予定」に隠れないように、月を上へずらす。
-    /// できれば前後の週も見えるようにし、今の位置のままで見えるなら動かさない
-    private func updateShift(animated: Bool) {
-        let height = bounds.height
-        if height <= 0 { return }
-        var next: CGFloat = 0
-        if cover > 0 {
-            next = min(shift, cover)
-            let page = store.pageAt(0)
-            if let day = selected, page.weeks > 0 {
-                let i = D.days(from: page.start, to: day)
-                if i >= 0 && i < page.weeks * 7 {
-                    let row = i / 7
-                    let rowH = height / CGFloat(page.weeks)
-                    let visible = height - cover
-                    let lowest = max(0, CGFloat(min(row + 2, page.weeks)) * rowH - visible)
-                    let highest = CGFloat(max(0, row - 1)) * rowH
-                    if lowest <= highest {
-                        next = min(max(next, lowest), highest)
-                    } else {
-                        // 前後までは入らない: 選んだ週の上の端が切れない範囲で、次の週を優先する
-                        next = min(lowest, CGFloat(row) * rowH)
-                    }
-                }
-            }
-        }
-        if abs(next - shift) < 0.5 { return }
-        shift = next
-        let move = CGAffineTransform(translationX: 0, y: -next)
-        if animated && window != nil {
-            UIView.animate(
-                withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                options: [.beginFromCurrentState, .allowUserInteraction],
-                animations: {
-                    self.holder.transform = move
-                },
-                completion: nil)
-        } else {
-            holder.transform = move
-        }
     }
 
     /// 見えているページと、その両隣を用意する。離れたページは片づける
@@ -520,7 +468,7 @@ final class MonthPagerView: UIView, UIScrollViewDelegate {
     }
 
     /// 画面(SwiftUI)から、中身や場所が変わったことを受け取る
-    func apply(contentVersion cv: Int, navVersion nv: Int, selected sel: Date?, cover cov: CGFloat) {
+    func apply(contentVersion cv: Int, navVersion nv: Int, selected sel: Date?) {
         let navChanged = nv != navVersion
         let contentChanged = cv != contentVersion
         contentVersion = cv
@@ -545,11 +493,9 @@ final class MonthPagerView: UIView, UIScrollViewDelegate {
                 tile.setSelected(sel, animated: true)
             }
         }
-        cover = cov
         if navChanged || contentChanged {
             updateTiles()
         }
-        updateShift(animated: true)
     }
 
     /// 指でめくったときと同じ動きで、n ページ送る
@@ -581,7 +527,7 @@ final class MonthPagerView: UIView, UIScrollViewDelegate {
         let index = Int((point.x / w).rounded(.down))
         guard let tile = tiles[index], let day = tile.day(at: scroll.convert(point, to: tile)) else { return }
         store.contentTouched()
-        store.openDay(day)
+        store.pickDay(day)
     }
 
     // MARK: UIScrollViewDelegate
@@ -628,14 +574,12 @@ struct MonthPager: UIViewRepresentable {
     let contentVersion: Int
     let navVersion: Int
     let selected: Date?
-    /// 下から出した「その日の予定」が隠している高さ
-    let cover: CGFloat
 
     func makeUIView(context: Context) -> MonthPagerView {
         MonthPagerView(store: store)
     }
 
     func updateUIView(_ view: MonthPagerView, context: Context) {
-        view.apply(contentVersion: contentVersion, navVersion: navVersion, selected: selected, cover: cover)
+        view.apply(contentVersion: contentVersion, navVersion: navVersion, selected: selected)
     }
 }

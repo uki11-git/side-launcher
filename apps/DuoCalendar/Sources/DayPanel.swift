@@ -148,7 +148,7 @@ struct DayListContent: View {
             ForEach(list) { e in
                 Divider()
                 Button {
-                    store.showDetail(e.key)
+                    SwipeGuard.tap { store.showDetail(e.key) }
                 } label: {
                     EventRow(event: e, day: day, fontSize: fontSize)
                 }
@@ -175,7 +175,7 @@ struct DayListView: View {
             // 右端の列に＋があるときは、ここには出さない
             if !store.hasRail {
                 Button {
-                    store.openForm(day: day)
+                    SwipeGuard.tap { store.openForm(day: day) }
                 } label: {
                     Label("この日に予定を追加", systemImage: "plus")
                         .font(.system(size: 14, weight: .bold))
@@ -188,15 +188,8 @@ struct DayListView: View {
                 .padding(.bottom, 10)
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30).onEnded { value in
-                // 左右にはらうと、前後の日に替わる
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if abs(dx) > 60 && abs(dx) > abs(dy) * 1.5 {
-                    store.stepDay(dx < 0 ? 1 : -1)
-                }
-            })
+        // 左右にはらうと、前後の日に替わる
+        .gesture(HorizontalSwipe { store.stepDay($0) })
     }
 }
 
@@ -235,7 +228,7 @@ struct EventDetailView: View {
         let fontSize = CGFloat(store.settings.sheet)
         return VStack(alignment: .leading, spacing: 0) {
             Button {
-                store.showList()
+                SwipeGuard.tap { store.showList() }
             } label: {
                 Label("一覧に戻る", systemImage: "chevron.left")
                     .font(.system(size: 13))
@@ -305,15 +298,12 @@ struct EventDetailView: View {
         } message: {
             Text("どの範囲を削除しますか?")
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30).onEnded { value in
-                // 右へはらうと、ひとつ前に戻る
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if dx > 70 && dx > abs(dy) * 1.5 {
-                    store.backFromDetail()
-                }
-            })
+        // 右へはらうと、ひとつ前に戻る
+        .gesture(HorizontalSwipe { side in
+            if side < 0 {
+                store.backFromDetail()
+            }
+        })
     }
 
     private func row(_ label: String, _ value: String, _ fontSize: CGFloat) -> some View {
@@ -357,7 +347,7 @@ struct EventDetailView: View {
         if event.writable {
             VStack(spacing: 8) {
                 Button {
-                    store.openForm(event: event)
+                    SwipeGuard.tap { store.openForm(event: event) }
                 } label: {
                     Text("編集")
                         .font(.system(size: 15, weight: .semibold))
@@ -367,10 +357,12 @@ struct EventDetailView: View {
                 .buttonStyle(.glass)
 
                 Button(role: .destructive) {
-                    if event.rep {
-                        askScope = true
-                    } else {
-                        confirmDelete = true
+                    SwipeGuard.tap {
+                        if event.rep {
+                            askScope = true
+                        } else {
+                            confirmDelete = true
+                        }
                     }
                 } label: {
                     Text(event.rep ? "削除(範囲を選ぶ)" : "この予定を削除")

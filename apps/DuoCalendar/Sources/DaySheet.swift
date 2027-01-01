@@ -175,7 +175,6 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         sheetController = controller
         fade()
         root.present(controller, animated: true)
-        reportCover()
     }
 
     private func close() {
@@ -301,22 +300,9 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         sheet.animateChanges {
             apply(to: sheet, select: select)
         }
-        reportCover()
-    }
-
-    /// 隠している高さを知らせる(月表示が、選んだ週をずらして見せるのに使う)
-    private func reportCover() {
-        guard let window = window else { return }
-        let id = sheetController?.sheetPresentationController?.selectedDetentIdentifier ?? currentDetents.first ?? DaySheetHost.low
-        let height = self.height(id, limit: limit)
-        store.setPanelCover(height + window.safeAreaInsets.bottom + 8)
     }
 
     // MARK: UISheetPresentationControllerDelegate
-
-    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheetPresentationController: UISheetPresentationController) {
-        reportCover()
-    }
 
     /// 指で下へはらって閉じたとき
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {

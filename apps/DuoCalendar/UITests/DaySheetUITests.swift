@@ -96,6 +96,7 @@ final class DaySheetUITests: XCTestCase {
         for i in 0..<8 {
             app.swipeSheet(left: i % 3 != 2, from: title)
             sleep(1)
+            XCTAssertFalse(app.buttons["一覧に戻る"].exists, "はらっただけで予定が開いた")
             XCTAssertLessThanOrEqual(title.frame.minY, top + 1)
             XCTAssertEqual(title.frame.minX, x, accuracy: 0.6)
             XCTAssertEqual(title.frame.width, w, accuracy: 0.6)

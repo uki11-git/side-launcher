@@ -15,8 +15,7 @@ struct MonthPane: View {
                 store: store,
                 contentVersion: store.contentVersion,
                 navVersion: store.navVersion,
-                selected: store.selected,
-                cover: store.panel != nil && !store.isWide ? store.panelCover : 0)
+                selected: store.selected)
         }
     }
 }
@@ -201,15 +200,8 @@ struct DaySide: View {
             .padding(.bottom, 90)
         }
         .scrollIndicators(.hidden)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 40).onEnded { value in
-                // 左右にはらうと前後の日へ(左の時間割をはらったときと同じ)
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if abs(dx) > 60 && abs(dx) > abs(dy) * 2 {
-                    store.goDay(D.addDays(cur, dx < 0 ? 1 : -1))
-                }
-            })
+        // 左右にはらうと前後の日へ(左の時間割をはらったときと同じ)
+        .gesture(HorizontalSwipe { store.goDay(D.addDays(cur, $0)) })
     }
 
     private func miniCell(_ d: Date, _ cur: Date, _ theme: Theme) -> some View {
@@ -290,7 +282,7 @@ struct DaySide: View {
                     .fill(theme.line.su)
                     .frame(height: 0.5)
                 Button {
-                    store.openDay(next, key: e.key)
+                    SwipeGuard.tap { store.openDay(next, key: e.key) }
                 } label: {
                     EventRow(event: e, day: next, fontSize: 14, onCalendar: true)
                 }
@@ -372,14 +364,8 @@ struct ListPane: View {
                 syncToday(proxy)
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 40).onEnded { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if abs(dx) > 80 && abs(dx) > abs(dy) * 2.5 {
-                    store.slideList(dx < 0 ? 1 : -1)
-                }
-            })
+        // 左右にはらうと、前後の月に替わる
+        .gesture(HorizontalSwipe { store.slideList($0) })
     }
 
     /// 表示を切り替えたときや「今日」を押したときは、今日の位置に合わせる
@@ -418,7 +404,7 @@ struct ListDayRows: View {
             ForEach(item.events.map { ListRowItem(id: "\(D.key(item.day))-" + $0.key, event: $0) }) { row in
                 let e = row.event
                 Button {
-                    store.openDay(item.day, key: e.key)
+                    SwipeGuard.tap { store.pickDay(item.day, key: e.key) }
                 } label: {
                     EventRow(event: e, day: item.day, fontSize: fontSize, onCalendar: true)
                 }
