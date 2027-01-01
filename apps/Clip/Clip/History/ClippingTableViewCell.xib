@@ -49,16 +49,6 @@
                                                                     <nil key="textColor"/>
                                                                     <nil key="highlightedColor"/>
                                                                 </label>
-                                                                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="trailing" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="q7j-Nd-a75">
-                                                                    <rect key="frame" x="57" y="0.0" width="30" height="55.5"/>
-                                                                    <constraints>
-                                                                        <constraint firstAttribute="width" constant="30" id="7de-mh-FyQ"/>
-                                                                    </constraints>
-                                                                    <state key="normal" title="Button"/>
-                                                                    <buttonConfiguration key="configuration" style="plain">
-                                                                        <imageReference key="image" image="location.circle.fill" catalog="system" symbolScale="medium"/>
-                                                                    </buttonConfiguration>
-                                                                </button>
                                                             </subviews>
                                                         </stackView>
                                                         <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="3 mins ago" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="CHm-ya-B0P">
@@ -129,13 +119,9 @@
                 <outlet property="contentImageView" destination="A9I-Tq-Vqw" id="9Tg-3N-7pg"/>
                 <outlet property="contentLabel" destination="4Ic-XD-ZD7" id="woG-Jk-cKt"/>
                 <outlet property="dateLabel" destination="CHm-ya-B0P" id="y9q-KA-fPp"/>
-                <outlet property="locationButton" destination="q7j-Nd-a75" id="bzV-bQ-Zin"/>
                 <outlet property="titleLabel" destination="c2s-SZ-q8A" id="yge-vn-euB"/>
             </connections>
             <point key="canvasLocation" x="-271" y="-11"/>
         </tableViewCell>
     </objects>
-    <resources>
-        <image name="location.circle.fill" catalog="system" width="128" height="123"/>
-    </resources>
 </document>

@@ -8,7 +8,6 @@
 
 import CoreData
 import MobileCoreServices
-import CoreLocation
 
 private extension PasteboardItemRepresentation.RepresentationType
 {
@@ -30,18 +29,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
     @NSManaged public private(set) var date: Date
     @NSManaged public var isMarkedForDeletion: Bool
     
-    public var location: CLLocation? {
-        get {
-            guard let latitude, let longitude else { return nil }
-            
-            let coordinate = CLLocation(latitude: latitude.doubleValue, longitude: longitude.doubleValue)
-            return coordinate
-        }
-        set {
-            self.latitude = newValue?.coordinate.latitude as? NSNumber
-            self.longitude = newValue?.coordinate.longitude as? NSNumber
-        }
-    }
+    // 自分用の変更: 位置情報は保存しない。保存先の形を変えずに済むよう項目だけ残し、以前の版が付けた分を消すときにだけ使う。
     @NSManaged private var latitude: NSNumber?
     @NSManaged private var longitude: NSNumber?
     
@@ -81,6 +69,10 @@ public class PasteboardItem: NSManagedObject, Identifiable
         super.awakeFromInsert()
         
         self.date = Date()
+        
+        // 保存先の初期値が 0.0 なので、何もしないと「緯度0・経度0」が入る。必ず空にする。
+        self.latitude = nil
+        self.longitude = nil
     }
 }
 
@@ -89,6 +81,24 @@ public extension PasteboardItem
     @nonobjc class func fetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         return NSFetchRequest<PasteboardItem>(entityName: "PasteboardItem")
+    }
+    
+    /// 以前の版が履歴に付けた位置情報を、すべて消す
+    class func removeAllLocations(in context: NSManagedObjectContext) throws
+    {
+        let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        fetchRequest.predicate = NSPredicate(format: "latitude != nil OR longitude != nil")
+        
+        let items = try context.fetch(fetchRequest)
+        guard !items.isEmpty else { return }
+        
+        for item in items
+        {
+            item.latitude = nil
+            item.longitude = nil
+        }
+        
+        try context.save()
     }
     
     class func historyFetchRequest() -> NSFetchRequest<PasteboardItem>

@@ -17,7 +17,6 @@ class ClippingTableViewCell: UITableViewCell
     @IBOutlet var dateLabel: UILabel!
     @IBOutlet var contentLabel: UILabel!
     @IBOutlet var contentImageView: UIImageView!
-    @IBOutlet var locationButton: UIButton!
     
     @IBOutlet var bottomConstraint: NSLayoutConstraint!
     
@@ -37,7 +36,6 @@ class ClippingTableViewCell: UITableViewCell
         // 自分用の変更: 一度に多くの履歴が見えるように、上下の余白を詰める(行と行の間は xib で 8pt にしてある)
         self.clippingView.insetsLayoutMarginsFromSafeArea = false
         self.clippingView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 7, leading: 12, bottom: 8, trailing: 12)
-        self.locationButton.configuration?.contentInsets = .zero
         self.contentImageView.heightAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
     }
 }

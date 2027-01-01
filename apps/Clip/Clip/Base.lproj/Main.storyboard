@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="32700.99.1234" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="BHr-Pz-XEL">
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="32700.99.1234" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="Z9q-vE-dSj">
     <device id="retina4_7" orientation="portrait" appearance="light"/>
     <dependencies>
         <deployment identifier="iOS"/>
@@ -7,29 +7,10 @@
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
-        <!--Tab Bar Controller-->
-        <scene sceneID="G8a-px-lfx">
-            <objects>
-                <tabBarController id="BHr-Pz-XEL" sceneMemberID="viewController">
-                    <tabBar key="tabBar" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" id="wXw-wp-kuj">
-                        <rect key="frame" x="0.0" y="0.0" width="393" height="49"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-                    </tabBar>
-                    <connections>
-                        <segue destination="Z9q-vE-dSj" kind="relationship" relationship="viewControllers" id="PoF-Yv-BIK"/>
-                        <segue destination="kpG-iJ-80X" kind="relationship" relationship="viewControllers" id="AMM-Dn-Cgz"/>
-                    </connections>
-                </tabBarController>
-                <placeholder placeholderIdentifier="IBFirstResponder" id="MAl-QG-WpX" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
-            </objects>
-            <point key="canvasLocation" x="866" y="466"/>
-        </scene>
         <!--List-->
         <scene sceneID="u6D-9E-L2J">
             <objects>
                 <navigationController automaticallyAdjustsScrollViewInsets="NO" id="Z9q-vE-dSj" customClass="ForwardingNavigationController" customModule="Clip" customModuleProvider="target" sceneMemberID="viewController">
-                    <tabBarItem key="tabBarItem" title="List" id="PKr-yJ-H3B"/>
                     <toolbarItems/>
                     <navigationBar key="navigationBar" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" translucent="NO" largeTitles="YES" id="mZf-DU-Jdd">
                         <rect key="frame" x="0.0" y="20" width="375" height="96"/>
@@ -58,7 +39,7 @@
                             <outlet property="delegate" destination="fd0-Ck-KzX" id="7Z3-Si-ipA"/>
                         </connections>
                     </tableView>
-                    <navigationItem key="navigationItem" title="Clip" id="KPM-hY-RHG">
+                    <navigationItem key="navigationItem" title="MyClip" id="KPM-hY-RHG">
                         <barButtonItem key="rightBarButtonItem" image="Settings" id="IaP-Ad-9rj">
                             <connections>
                                 <segue destination="beq-wr-z37" kind="popoverPresentation" identifier="showSettings" popoverAnchorBarButtonItem="IaP-Ad-9rj" id="fMU-im-zh7">
@@ -71,17 +52,6 @@
                 <placeholder placeholderIdentifier="IBFirstResponder" id="NTc-eU-WIU" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="2684" y="115.59220389805098"/>
-        </scene>
-        <!--Map-->
-        <scene sceneID="8yd-00-beM">
-            <objects>
-                <hostingController id="kpG-iJ-80X" customClass="ClippingsMapViewController" customModule="Clip" customModuleProvider="target" sceneMemberID="viewController">
-                    <tabBarItem key="tabBarItem" title="Map" id="zZh-lg-wou"/>
-                    <navigationItem key="navigationItem" id="JSY-Sx-Vfe"/>
-                </hostingController>
-                <placeholder placeholderIdentifier="IBFirstResponder" id="1yu-Vg-29s" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
-            </objects>
-            <point key="canvasLocation" x="1889" y="841"/>
         </scene>
         <!--Settings-->
         <scene sceneID="eeF-sn-zd0">
@@ -163,46 +133,6 @@
                                     </tableViewCell>
                                 </cells>
                             </tableViewSection>
-                            <tableViewSection id="1k6-PD-u1u">
-                                <cells>
-                                    <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" id="v6L-1Q-SY8">
-                                        <rect key="frame" x="16" y="265.5" width="343" height="44.5"/>
-                                        <autoresizingMask key="autoresizingMask"/>
-                                        <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="v6L-1Q-SY8" id="918-t4-tuC">
-                                            <rect key="frame" x="0.0" y="0.0" width="343" height="44.5"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <subviews>
-                                                <stackView opaque="NO" contentMode="scaleToFill" distribution="equalSpacing" alignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="c8N-qF-oa2">
-                                                    <rect key="frame" x="16" y="0.0" width="311" height="44.5"/>
-                                                    <subviews>
-                                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Show Location Icons" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="lvN-fC-K1r">
-                                                            <rect key="frame" x="0.0" y="12" width="157" height="20.5"/>
-                                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
-                                                            <nil key="textColor"/>
-                                                            <nil key="highlightedColor"/>
-                                                        </label>
-                                                        <switch opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="750" verticalHuggingPriority="750" contentHorizontalAlignment="center" contentVerticalAlignment="center" on="YES" translatesAutoresizingMaskIntoConstraints="NO" id="L7B-Cw-is3">
-                                                            <rect key="frame" x="262" y="7" width="51" height="31"/>
-                                                            <connections>
-                                                                <action selector="toggleShowLocationIcon:" destination="xUa-Vn-Yd7" eventType="primaryActionTriggered" id="TDD-d7-RwX"/>
-                                                            </connections>
-                                                        </switch>
-                                                    </subviews>
-                                                    <constraints>
-                                                        <constraint firstAttribute="height" constant="44" id="WXO-l1-u2I"/>
-                                                    </constraints>
-                                                </stackView>
-                                            </subviews>
-                                            <constraints>
-                                                <constraint firstAttribute="trailingMargin" secondItem="c8N-qF-oa2" secondAttribute="trailing" id="bvY-Pi-5oN"/>
-                                                <constraint firstAttribute="bottom" secondItem="c8N-qF-oa2" secondAttribute="bottom" id="eda-9O-roS"/>
-                                                <constraint firstItem="c8N-qF-oa2" firstAttribute="top" secondItem="918-t4-tuC" secondAttribute="top" id="ov6-hC-Lfm"/>
-                                                <constraint firstItem="c8N-qF-oa2" firstAttribute="leading" secondItem="918-t4-tuC" secondAttribute="leadingMargin" id="rD7-x9-bDs"/>
-                                            </constraints>
-                                        </tableViewCellContentView>
-                                    </tableViewCell>
-                                </cells>
-                            </tableViewSection>
                         </sections>
                         <connections>
                             <outlet property="dataSource" destination="xUa-Vn-Yd7" id="yxE-Kd-hqj"/>
@@ -210,9 +140,6 @@
                         </connections>
                     </tableView>
                     <navigationItem key="navigationItem" title="Settings" id="HV4-i9-lJF"/>
-                    <connections>
-                        <outlet property="showLocationIconSwitch" destination="L7B-Cw-is3" id="FJc-lY-5r9"/>
-                    </connections>
                 </tableViewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="ohN-Gn-92v" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>

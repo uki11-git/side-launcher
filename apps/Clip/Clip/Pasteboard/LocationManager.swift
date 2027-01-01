@@ -56,15 +56,13 @@ extension LocationManager
     }
 }
 
+// 自分用の注意: このアプリは位置を読み取らず、保存もしない。位置情報の許可は、アプリが裏で動き続けて
+// クリップボードの変化に気づくためだけに使っている。これを止めると、自動保存の合図の通知が出なくなる。
 class LocationManager: NSObject, ObservableObject
 {
     @PublishedPipeline({ removeDuplicatesPipeline($0) })
     var status: Status? = nil
     
-    var location: CLLocation? {
-        return self.locationManager.location
-    }
-
     private let locationManager: CLLocationManager
     
     override init()

@@ -10,8 +10,6 @@ import UserNotifications
 
 public extension UNNotification
 {
-    static let latitudeUserInfoKey: String = "CLPLatitude"
-    static let longitudeUserInfoKey: String = "CLPLongitude"
     
     static let errorMessageUserInfoKey: String = "CLPErrorMessage"
 }

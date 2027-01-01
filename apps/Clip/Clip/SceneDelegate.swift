@@ -43,8 +43,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
             return
         }
         
-        let location = ApplicationMonitor.shared.locationManager.location
-        DatabaseManager.shared.savePasteboard(location: location) { (result) in
+        DatabaseManager.shared.savePasteboard { (result) in
             do
             {
                 try result.get()

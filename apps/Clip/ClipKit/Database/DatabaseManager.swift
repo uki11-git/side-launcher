@@ -7,7 +7,6 @@
 //
 
 import CoreData
-import CoreLocation
 
 import Roxas
 
@@ -109,6 +108,18 @@ public class DatabaseManager
             
             self.persistentContainer.loadPersistentStores { (description, error) in
                 let result = Result(description, error).map { _ in () }
+                
+                // 自分用の追加: 以前の版が履歴に付けた位置情報を消す。
+                // 一覧などが履歴を読み込む前に済ませて、古い内容とぶつからないようにする。
+                if error == nil
+                {
+                    let context = self.persistentContainer.newBackgroundContext()
+                    context.performAndWait {
+                        do { try PasteboardItem.removeAllLocations(in: context) }
+                        catch { print("Failed to remove locations.", error) }
+                    }
+                }
+                
                 finish(result)
                 
                 self.purge()
@@ -204,7 +215,7 @@ public class DatabaseManager
 
 public extension DatabaseManager
 {
-    func savePasteboard(location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -217,7 +228,7 @@ public extension DatabaseManager
             guard let itemProvider = UIPasteboard.general.itemProviders.first else { throw PasteboardError.noItem }
             guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
-            self.save(itemProvider: itemProvider, location: location, completionHandler: completionHandler)
+            self.save(itemProvider: itemProvider, completionHandler: completionHandler)
         }
         catch
         {
@@ -227,7 +238,7 @@ public extension DatabaseManager
     
     /// Saves the given item as a new clipping.
     /// Used by `savePasteboard` and by the "Save Clipping" shortcut action, which receives its content from Shortcuts instead of reading the pasteboard.
-    func save(itemProvider: NSItemProvider, location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func save(itemProvider: NSItemProvider, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -236,7 +247,6 @@ public extension DatabaseManager
                 do
                 {
                     guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
-                    pasteboardItem.location = location
                     
                     print(pasteboardItem)
                     

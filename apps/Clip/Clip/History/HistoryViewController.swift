@@ -9,8 +9,6 @@
 import UIKit
 import MobileCoreServices
 import Combine
-import CoreLocation
-import Contacts
 
 import ClipKit
 import Roxas
@@ -39,6 +37,8 @@ class HistoryViewController: UITableViewController
     private lazy var doneButtonItem = UIBarButtonItem(title: "完了", style: .done, target: self, action: #selector(HistoryViewController.finishSelecting))
     private lazy var deleteButtonItem = UIBarButtonItem(image: UIImage(systemName: "trash"), style: .plain, target: self, action: #selector(HistoryViewController.deleteSelectedItems))
     private lazy var selectAllButtonItem = UIBarButtonItem(title: "すべて選択", style: .plain, target: self, action: #selector(HistoryViewController.selectAllItems))
+    
+    private weak var copiedMessageView: UIView?
     
     private lazy var statusAreaTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleStatusAreaTap(_:)))
@@ -89,7 +89,6 @@ class HistoryViewController: UITableViewController
         
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.settingsDidChange(_:)), name: SettingsViewController.settingsDidChangeNotification, object: nil)
         
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
             self?.updateDataSource()
@@ -129,14 +128,6 @@ class HistoryViewController: UITableViewController
                 navigationBar.insertSubview(self.navigationBarMaskView, at: 1)
             }
         }
-        
-        if let tabBar = self.navigationController?.tabBarController?.tabBar
-        {
-            let appearance = tabBar.standardAppearance
-            tabBar.scrollEdgeAppearance = appearance
-        }
-        
-        self.navigationController?.tabBarItem.image = UIImage(systemName: "list.bullet")
         
         // 自分用の追加: 選択ボタン、まとめて削除、長押しで従来のメニュー
         self.settingsButtonItem = self.navigationItem.rightBarButtonItem
@@ -236,6 +227,7 @@ extension HistoryViewController
         guard let item = self.selectedItem else { return }
         
         UIPasteboard.general.copy(item)
+        self.showCopiedMessage()
     }
     
     @objc override func delete(_ sender: Any?)
@@ -338,16 +330,6 @@ private extension HistoryViewController
                 cell.contentLabel.isHidden = true
             }
             
-            if UserDefaults.shared.showLocationIcon
-            {
-                cell.locationButton.isHidden = (item.location == nil)
-                cell.locationButton.addTarget(self, action: #selector(HistoryViewController.showLocation(_:)), for: .primaryActionTriggered)
-            }
-            else
-            {
-                cell.locationButton.isHidden = true
-            }
-            
             if indexPath.row < UserDefaults.shared.historyLimit.rawValue
             {
                 cell.bottomConstraint.isActive = true
@@ -445,58 +427,6 @@ private extension HistoryViewController
         UIMenuController.shared.setMenuVisible(true, animated: true)
     }
     
-    @objc func showLocation(_ sender: UIButton)
-    {
-        let point = self.view.convert(sender.center, from: sender.superview!)
-        guard let indexPath = self.tableView.indexPathForRow(at: point) else { return }
-        
-        let item = self.dataSource.item(at: indexPath)
-        guard let location = item.location else { return }
-        
-        let geocoder = CLGeocoder()
-        geocoder.reverseGeocodeLocation(location) { (placemarks, error) in
-            DispatchQueue.main.async {
-                let title: String
-                let message: String?
-                
-                if let placemarks, let placemark = placemarks.first,
-                   let postalAddress = placemark.postalAddress?.mutableCopy() as? CNMutablePostalAddress
-                {
-                    // The location isn't precise, so don't pretend that it is by showing street address.
-                    postalAddress.street = ""
-                    postalAddress.subLocality = ""
-                    
-                    let formatter = CNPostalAddressFormatter()
-                    
-                    if let sublocality = placemark.subLocality
-                    {
-                        title = sublocality + "\n" + formatter.string(from: postalAddress)
-                    }
-                    else
-                    {
-                        title = formatter.string(from: postalAddress)
-                    }
-
-                    message = nil
-                }
-                else if let error
-                {
-                    title = NSLocalizedString("Unable to Look Up Location", comment: "")
-                    message = error.localizedDescription + "\n\n" + "\(location.coordinate.latitude), \(location.coordinate.longitude)"
-                }
-                else
-                {
-                    title = "\(location.coordinate.latitude), \(location.coordinate.longitude)"
-                    message = nil
-                }
-                
-                let alertController = UIAlertController(title: title, message: message, preferredStyle: .alert)
-                alertController.addAction(.ok)
-                self.present(alertController, animated: true)
-            }
-        }
-    }
-    
     func startUpdating()
     {
         self.stopUpdating()
@@ -587,11 +517,6 @@ private extension HistoryViewController
         self.tableView.reloadData()
     }
     
-    @objc func settingsDidChange(_ notification: Notification)
-    {
-        self.tableView.reloadData()
-    }
-    
     @IBAction func unwindToHistoryViewController(_ segue: UIStoryboardSegue)
     {
     }
@@ -643,21 +568,57 @@ private extension HistoryViewController
         
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         
-        // コピーできたことが分かるように、見出しを1秒だけ差し替えて、行を一瞬うすくする
-        guard let cell = self.tableView.cellForRow(at: indexPath) as? ClippingTableViewCell else { return }
-        cell.titleLabel.text = "コピーしました"
-        cell.clippingView.alpha = 0.5
-        UIView.animate(withDuration: 0.35) { cell.clippingView.alpha = 1.0 }
+        self.showCopiedMessage()
+    }
+    
+    /// 画面の中央に「コピーしました」の札を1秒ほど出す。自動で消え、出ている間も下の一覧を操作できる。
+    func showCopiedMessage()
+    {
+        guard let container = self.navigationController?.view else { return }
         
-        let objectID = item.objectID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self = self,
-                  let item = try? DatabaseManager.shared.persistentContainer.viewContext.existingObject(with: objectID) as? PasteboardItem,
-                  let indexPath = self.dataSource.fetchedResultsController.indexPath(forObject: item),
-                  let cell = self.tableView.cellForRow(at: indexPath) as? ClippingTableViewCell
-            else { return }
-            
-            cell.titleLabel.text = item.preferredRepresentation?.type.localizedName ?? NSLocalizedString("Unknown", comment: "")
+        self.copiedMessageView?.removeFromSuperview() // 続けて押したときは、出し直す
+        
+        let imageView = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold)))
+        imageView.tintColor = .white
+        
+        let label = UILabel()
+        label.text = "コピーしました"
+        label.font = .systemFont(ofSize: 18, weight: .semibold)
+        label.textColor = .white
+        
+        let stackView = UIStackView(arrangedSubviews: [imageView, label])
+        stackView.axis = .vertical
+        stackView.alignment = .center
+        stackView.spacing = 10
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let messageView = UIView()
+        messageView.backgroundColor = .clipInk
+        messageView.layer.cornerRadius = 18
+        messageView.isUserInteractionEnabled = false
+        messageView.translatesAutoresizingMaskIntoConstraints = false
+        messageView.addSubview(stackView)
+        container.addSubview(messageView)
+        self.copiedMessageView = messageView
+        
+        NSLayoutConstraint.activate([
+            stackView.topAnchor.constraint(equalTo: messageView.topAnchor, constant: 22),
+            stackView.bottomAnchor.constraint(equalTo: messageView.bottomAnchor, constant: -22),
+            stackView.leadingAnchor.constraint(equalTo: messageView.leadingAnchor, constant: 30),
+            stackView.trailingAnchor.constraint(equalTo: messageView.trailingAnchor, constant: -30),
+            messageView.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            messageView.centerYAnchor.constraint(equalTo: container.centerYAnchor)
+        ])
+        
+        messageView.alpha = 0
+        UIView.animate(withDuration: 0.12) { messageView.alpha = 1 }
+        
+        UIAccessibility.post(notification: .announcement, argument: "コピーしました")
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak messageView] in
+            UIView.animate(withDuration: 0.25, animations: { messageView?.alpha = 0 }) { _ in
+                messageView?.removeFromSuperview()
+            }
         }
     }
     
@@ -675,7 +636,7 @@ private extension HistoryViewController
         {
             self.navigationItem.rightBarButtonItems = [self.settingsButtonItem, self.selectButtonItem].compactMap { $0 }
             self.navigationItem.leftBarButtonItem = nil
-            self.navigationItem.title = "Clip"
+            self.navigationItem.title = "MyClip"
         }
     }
     
