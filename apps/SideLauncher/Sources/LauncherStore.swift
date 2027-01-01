@@ -56,6 +56,15 @@ final class LauncherStore: ObservableObject {
         placement = UserDefaults.standard.string(forKey: Self.placementKey).flatMap(LauncherPlacement.init(rawValue:)) ?? .bottomTrailing
     }
 
+    /// 画面を出さずに、保存してある項目だけを読む(ポップアップ用)
+    static func savedItems() -> [LauncherItem] {
+        if let data = UserDefaults.standard.data(forKey: itemsKey),
+           let saved = try? JSONDecoder().decode([LauncherItem].self, from: data) {
+            return saved
+        }
+        return defaultItems
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(items) {
             UserDefaults.standard.set(data, forKey: Self.itemsKey)

@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: LauncherItem?
     @State private var confirmRestore = false
+    @State private var displayMode = LauncherDisplayMode.current
 
     var body: some View {
         NavigationStack {
@@ -17,6 +18,22 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                }
+
+                Section {
+                    Picker("出し方", selection: $displayMode) {
+                        ForEach(LauncherDisplayMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: displayMode) { _, newValue in
+                        LauncherDisplayMode.current = newValue
+                    }
+                } header: {
+                    Text("サイドボタンを押したとき")
+                } footer: {
+                    Text("ポップアップは実験です。今開いているアプリの上に小さなメニューだけを出そうとします。何も出ないときは「全画面」に戻してください。")
                 }
 
                 Section("項目") {

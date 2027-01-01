@@ -42,6 +42,19 @@ struct LauncherView: View {
         } message: {
             Text("「\(failedTitle ?? "")」の URL を確認してください。")
         }
+        .onReceive(NotificationCenter.default.publisher(for: .launcherOpenPending)) { _ in
+            // ポップアップの項目から頼まれた URL を、画面が出てから開く
+            if let url = PendingOpen.url {
+                PendingOpen.url = nil
+                openURL(url)
+            }
+        }
+        .onAppear {
+            if let url = PendingOpen.url {
+                PendingOpen.url = nil
+                openURL(url)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .launcherDidActivate)) { _ in
             // サイドボタンで呼ばれたら、設定画面などは閉じてメニューに戻す
             showSettings = false
