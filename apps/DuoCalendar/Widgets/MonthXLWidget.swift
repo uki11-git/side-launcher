@@ -47,6 +47,9 @@ final class MonthXLBuilder {
     let GROUND_PAIR: [WColor]
     let INK: WColor
     let TODAY_COLOR: UIColor
+    /// 日曜と土曜の日付の色
+    let SUNDAY: UIColor
+    let SATURDAY: UIColor
     let GRAY: WColor
     /// 写真の背景か
     let usePhoto: Bool
@@ -86,6 +89,8 @@ final class MonthXLBuilder {
             GRAY = WColor(theme.light[2], theme.dark[2], alpha: 0.62)
             usePhoto = false
             ON_TODAY = UIColor.white
+            SUNDAY = UIColor(hex: env.dark ? theme.dark[4] : theme.light[4])
+            SATURDAY = UIColor(hex: env.dark ? theme.dark[5] : theme.light[5])
         } else if options.background == WidgetPrefs.photo {
             // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)
             let inkHex = options.photoWhite ? "#ffffff" : "#1c1c1e"
@@ -97,6 +102,8 @@ final class MonthXLBuilder {
             GRAY = WColor(inkHex, alpha: 0.8 * strength)
             usePhoto = true
             ON_TODAY = UIColor(hex: options.photoWhite ? "#1c1c1e" : "#ffffff")
+            SUNDAY = UIColor(hex: options.photoWhite ? "#ffb3b8" : "#a3122a")
+            SATURDAY = UIColor(hex: options.photoWhite ? "#bcd0ff" : "#1b3a94")
         } else {
             GROUND = WColor("#ffffff", WK.DARK_BG_LARGE)
             GROUND_PAIR = []
@@ -106,6 +113,8 @@ final class MonthXLBuilder {
             GRAY = WColor("#6e6e73", "#98989d")
             usePhoto = false
             ON_TODAY = UIColor.white
+            SUNDAY = UIColor(hex: env.dark ? "#ff7177" : "#d2333a")
+            SATURDAY = UIColor(hex: env.dark ? "#8ea8ff" : "#2f5bd0")
         }
         PAST = env.settings.dimPast ? 0.5 : 1
 
@@ -352,7 +361,7 @@ final class MonthXLBuilder {
             XL.drawBox(back, x + (width - pill) / 2, y, pill, h, h / 2, usePhoto ? TODAY_COLOR : UIColor(hex: "#3a3a3c"))
             XL.drawLine(back, text, x, y, width, h, true, size, usePhoto ? ON_TODAY : UIColor.white, center: true)
         } else if inMonth && (wd == 0 || wd == 6) {
-            XL.drawLine(back, text, x, y, width, h, false, size, UIColor(hex: wd == 0 ? "#e5484d" : "#4f78e6"), center: true)
+            XL.drawLine(back, text, x, y, width, h, false, size, wd == 0 ? SUNDAY : SATURDAY, center: true)
         } else {
             XL.drawLine(ink, text, x, y, width, h, false, size, inkColor(inMonth ? 1 : 0.32), center: true)
         }

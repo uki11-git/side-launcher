@@ -105,7 +105,7 @@ final class TwoWeeksXLBuilder {
     init(env: WEnv, options: Options) {
         self.env = env
         self.options = options
-        look = XLLook.make(options.background, photoWhite: options.photoWhite, photoText: options.photoText)
+        look = XLLook.make(options.background, dark: env.dark, photoWhite: options.photoWhite, photoText: options.photoText)
         if options.background == WidgetPrefs.photo {
             let veil: UIColor = options.photoWhite ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 1, alpha: 0.6)
             cardColor = WColor(veil)
@@ -465,7 +465,7 @@ final class TwoWeeksXLBuilder {
         let wd = D.weekday(d)
         let colored = isToday(d) ? !plainToday : (wd == 0 || wd == 6)
         if colored {
-            let hex = isToday(d) ? look.accent : (wd == 0 ? look.sunday : look.saturday)
+            let hex = isToday(d) ? look.accentText : (wd == 0 ? look.sunday : look.saturday)
             XL.drawText(back, text, x, y, w, h, true, size, color(hex), align)
         } else {
             XL.drawText(ink2, text, x, y, w, h, true, size, ink(), align)

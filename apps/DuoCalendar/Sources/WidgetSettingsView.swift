@@ -860,6 +860,7 @@ struct WidgetPhotoCropView: View {
                 }
             }
             .buttonStyle(.bordered)
+            .tint(store.plainTheme.accentText.su)
         }
         .padding(16)
         .navigationTitle("写真の位置と大きさ")

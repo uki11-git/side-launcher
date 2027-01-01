@@ -546,6 +546,7 @@ struct CalSettings: View {
                 }
             }
             .buttonStyle(.bordered)
+            .tint(store.plainTheme.accentText.su)
         } header: {
             Text("色の帯の文字の色(まとめて変える)")
         } footer: {
@@ -698,6 +699,7 @@ struct CalColorEditor: View {
                     store.setCalendarColor(cal.id, hex: UIColor(custom).hexString)
                 }
                 .buttonStyle(.bordered)
+                .tint(store.plainTheme.accentText.su)
             }
 
             if store.settings.colors[cal.id] != nil {

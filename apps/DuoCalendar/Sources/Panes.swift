@@ -120,7 +120,7 @@ struct DayStrip: View {
                     .background {
                         if on {
                             Circle()
-                                .fill(isToday ? theme.accent.su : theme.ink.su)
+                                .fill(isToday ? theme.accentFill.su : theme.ink.su)
                         }
                     }
                 HStack(spacing: 2) {
@@ -152,7 +152,7 @@ struct DayStrip: View {
             }
             return theme.bg.su
         }
-        if isToday { return theme.accent.su }
+        if isToday { return theme.accentInk.su }
         if i == 0 || store.isHoliday(d) { return theme.sun.su }
         if i == 6 { return theme.sat.su }
         return theme.ink.su
@@ -220,7 +220,7 @@ struct DaySide: View {
                 color = theme.bg.su
             }
         } else if isToday {
-            color = theme.accent.su
+            color = theme.accentInk.su
         } else if w == 0 || store.isHoliday(d) {
             color = theme.sun.su
         } else if w == 6 {
@@ -236,7 +236,7 @@ struct DaySide: View {
                 .background {
                     if on {
                         Circle()
-                            .fill(isToday ? theme.accent.su : theme.ink.su)
+                            .fill(isToday ? theme.accentFill.su : theme.ink.su)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -457,7 +457,7 @@ struct ListDayHeader: View {
         if theme.photo && isToday { return theme.ink.su }
         if w == 0 || store.isHoliday(day) { return theme.sun.su }
         if w == 6 { return theme.sat.su }
-        if isToday { return theme.accent.su }
+        if isToday { return theme.accentInk.su }
         return theme.ink.su
     }
 }
@@ -473,8 +473,16 @@ struct EventRow: View {
     /// カレンダーの面の上に置くか(写真の上の色で描く)。false なら、下から出る画面の色で描く
     var onCalendar: Bool = false
 
+    private var rowTheme: Theme {
+        if onCalendar { return store.theme }
+        // 下から出る画面はガラスなので、控えめな文字も濃いめにする
+        var t = store.plainTheme
+        t.sub = t.ink.withAlphaComponent(0.78)
+        return t
+    }
+
     var body: some View {
-        let theme = onCalendar ? store.theme : store.plainTheme
+        let theme = rowTheme
         // 過ぎた予定は薄くする
         let done = store.settings.dimPast && !event.allDay && event.end <= store.now
         HStack(alignment: .center, spacing: 10) {
@@ -494,7 +502,7 @@ struct EventRow: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 6)
-        .opacity(done ? 0.5 : 1)
+        .opacity(done ? (onCalendar ? 0.5 : 0.65) : 1)
         .contentShape(Rectangle())
     }
 

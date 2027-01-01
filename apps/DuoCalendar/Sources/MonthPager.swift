@@ -106,7 +106,7 @@ final class MonthCanvasView: UIView {
                 var color = theme.ink
                 var shadowed = theme.shadow != nil
                 if isToday {
-                    theme.accent.setFill()
+                    theme.accentFill.setFill()
                     UIBezierPath(roundedRect: box, cornerRadius: radius).fill()
                     color = .white
                     shadowed = false

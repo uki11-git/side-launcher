@@ -370,7 +370,7 @@ final class TimelineHeaderView: UIView {
                     let monthText: String = "\(p.m)月"
                     (monthText as NSString).draw(
                         at: CGPoint(x: x + 2, y: 3),
-                        withAttributes: [.font: monthFont, .foregroundColor: theme.accent])
+                        withAttributes: [.font: monthFont, .foregroundColor: theme.accentInk])
                 }
                 if theme.shadow != nil && isToday {
                     ctx.setShadow(offset: .zero, blur: 0, color: nil)
@@ -379,7 +379,7 @@ final class TimelineHeaderView: UIView {
                 let circle = CGRect(x: x + (colW - 24) / 2, y: 18, width: 24, height: 24)
                 var font = numFont
                 if isToday {
-                    theme.accent.setFill()
+                    theme.accentFill.setFill()
                     ctx.fillEllipse(in: circle)
                     numColor = .white
                     font = numBold
@@ -833,7 +833,7 @@ final class TimelineView: UIView, UIScrollViewDelegate {
             g.layer.borderColor = theme.accent.cgColor
             g.backgroundColor = theme.accentBg
             g.clipsToBounds = true
-            ghostLabel.textColor = theme.accent
+            ghostLabel.textColor = theme.accentText
             g.addSubview(ghostLabel)
             scroll.addSubview(g)
             ghost = g

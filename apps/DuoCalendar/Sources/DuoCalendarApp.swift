@@ -320,6 +320,7 @@ struct AccessDeniedView: View {
                 }
             }
             .buttonStyle(.glassProminent)
+            .tint(UIColor(hex: "#1f6fd6").su)
             Spacer()
             Spacer()
         }
