@@ -72,9 +72,11 @@ struct LauncherView: View {
                     showSettings = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(.primary)
+                        // 指で押しやすいよう、押せる範囲を 52pt 角にする(Apple の目安は 44pt 以上)
+                        .frame(width: 52, height: 52)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("設定")
