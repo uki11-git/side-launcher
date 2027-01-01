@@ -73,7 +73,7 @@ class HistoryViewController: UITableViewController
         self.updateDataSource()
         
         self.tableView.contentInset.top = 8
-        self.tableView.estimatedRowHeight = 0
+        self.tableView.estimatedRowHeight = 90 // 0 だと、高さの自動計算が働かない
         
         self.prototypeCell = ClippingTableViewCell.instantiate(with: ClippingTableViewCell.nib!)
         self.tableView.register(ClippingTableViewCell.nib, forCellReuseIdentifier: RSTCellContentGenericCellIdentifier)
@@ -589,35 +589,11 @@ extension HistoryViewController
         // than to actually limit fetched results to the correct number live (with insertions and deletions).
         guard indexPath.row < UserDefaults.shared.historyLimit.rawValue else { return 0.0 }
         
-        let item = self.dataSource.item(at: indexPath)
-        
-        if let height = self.cachedHeights[item.objectID]
-        {
-            return height
-        }
-        
-        let portraitScreenHeight = UIScreen.main.coordinateSpace.convert(UIScreen.main.bounds, to: UIScreen.main.fixedCoordinateSpace).height
-        let maximumHeight: CGFloat
-        
-        if item.preferredRepresentation?.type == .image
-        {
-            maximumHeight = portraitScreenHeight / 2
-        }
-        else
-        {
-            maximumHeight = portraitScreenHeight / 3
-        }
-        
-        let widthConstraint = self.prototypeCell.contentView.widthAnchor.constraint(equalToConstant: tableView.bounds.width)
-        let heightConstraint = self.prototypeCell.contentView.heightAnchor.constraint(lessThanOrEqualToConstant: maximumHeight)
-        NSLayoutConstraint.activate([widthConstraint, heightConstraint])
-        defer { NSLayoutConstraint.deactivate([widthConstraint, heightConstraint]) }
-        
-        self.dataSource.cellConfigurationHandler(self.prototypeCell, item, indexPath)
-        
-        let size = self.prototypeCell.contentView.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        self.cachedHeights[item.objectID] = size.height
-        return size.height
+        // 自分用の変更: 高さの計算を iOS に任せる。
+        // 元のコードは、画面の外に置いた見本のセルで高さを測っていた。新しい iOS では、表の中のセルの上下の余白が
+        // 見本より広く、行が約1行分低くなって、1行だけの文字がつぶれて見えなくなっていた。
+        // 長い文字と画像の上限は ClippingTableViewCell で決めている。
+        return UITableView.automaticDimension
     }
     
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath)

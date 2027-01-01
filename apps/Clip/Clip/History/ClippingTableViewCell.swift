@@ -30,5 +30,9 @@ class ClippingTableViewCell: UITableViewCell
         
         self.contentImageView.layer.cornerRadius = 10
         self.contentImageView.layer.masksToBounds = true
+        
+        // 自分用の追加: 行の高さは中身に合わせて自動で決まるので、長い文字と大きな画像に上限を付ける
+        self.contentLabel.numberOfLines = 10
+        self.contentImageView.heightAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
     }
 }
