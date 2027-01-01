@@ -31,6 +31,10 @@ enum AppOpener {
     /// (ためると、固まったあとにアプリが次々と開いてしまう)
     private static var isOpening = false
 
+    /// 最後に iOS へ出した依頼の返事。まだ来ていない間は、次の依頼を出さない
+    /// (出すと iOS 側にたまり、あとからアプリが次々と開いてしまう)
+    private static var lastAnswer: Answer?
+
     /// 開けたら true
     static func open(_ text: String) async -> Bool {
         guard !isOpening else { return true }
@@ -55,6 +59,8 @@ enum AppOpener {
     /// iOS への依頼は返事が来るまで待たされることがあるので、画面を動かしている所(メインスレッド)では呼ばない。
     /// 3秒待っても返事がなければ、あきらめて次を押せるようにする
     private static func openAppWithLimit(bundleID: String) async -> Bool {
+        if let lastAnswer, lastAnswer.value == nil { return false }
+
         // ランチャーが前面から外れたら、相手のアプリが開いたとみなす
         let left = Answer()
         let observer = NotificationCenter.default.addObserver(
@@ -65,6 +71,7 @@ enum AppOpener {
         defer { NotificationCenter.default.removeObserver(observer) }
 
         let answer = Answer()
+        lastAnswer = answer
         DispatchQueue.global(qos: .userInitiated).async {
             answer.value = openApp(bundleID: bundleID)
         }
