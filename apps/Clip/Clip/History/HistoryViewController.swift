@@ -39,6 +39,16 @@ class HistoryViewController: UITableViewController
     private lazy var selectAllButtonItem = UIBarButtonItem(title: "すべて選択", style: .plain, target: self, action: #selector(HistoryViewController.selectAllItems))
     
     private weak var copiedMessageView: UIView?
+    private let copyFeedbackGenerator = UINotificationFeedbackGenerator()
+    
+    // 押してコピーするための受け取り役。行の選択(didSelectRowAt)に任せると、押している間に一覧が更新されたとき
+    // (アプリを開いた直後の自動保存など)に、押したことが取り消されてしまう。そこで、一覧そのものでタップを受け取る。
+    private var pressedItem: PasteboardItem?
+    private lazy var copyTapRecognizer: UITapGestureRecognizer = {
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleCopyTap(_:)))
+        recognizer.delegate = self
+        return recognizer
+    }()
     
     private lazy var statusAreaTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleStatusAreaTap(_:)))
@@ -135,6 +145,7 @@ class HistoryViewController: UITableViewController
         self.deleteButtonItem.accessibilityLabel = "選んだものを削除"
         self.tableView.allowsMultipleSelectionDuringEditing = true
         self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
+        self.tableView.addGestureRecognizer(self.copyTapRecognizer)
         self.updateBarButtons()
         
         #if targetEnvironment(simulator)
@@ -563,15 +574,28 @@ private extension HistoryViewController
 {
     func copyItem(at indexPath: IndexPath)
     {
-        let item = self.dataSource.item(at: indexPath)
-        UIPasteboard.general.copy(item)
-        
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        
-        self.showCopiedMessage()
+        self.copyItem(self.dataSource.item(at: indexPath))
     }
     
-    /// 画面の中央に「コピーしました」の札を1秒ほど出す。自動で消え、出ている間も下の一覧を操作できる。
+    func copyItem(_ item: PasteboardItem)
+    {
+        // 初回はクリップボードへの書き込みに時間がかかることがあるので、先に札を出す
+        self.showCopiedMessage()
+        self.copyFeedbackGenerator.notificationOccurred(.success)
+        
+        UIPasteboard.general.copy(item)
+    }
+    
+    @objc func handleCopyTap(_ gestureRecognizer: UITapGestureRecognizer)
+    {
+        guard let item = self.pressedItem else { return }
+        self.pressedItem = nil
+        
+        guard !self.tableView.isEditing, !item.isDeleted, item.managedObjectContext != nil else { return }
+        self.copyItem(item)
+    }
+    
+    /// 一覧の中央(右端の時計やボタンの列を除いた範囲の中央)に「コピーしました」の札を1秒ほど出す。自動で消え、出ている間も下の一覧を操作できる。
     func showCopiedMessage()
     {
         guard let container = self.navigationController?.view else { return }
@@ -606,12 +630,13 @@ private extension HistoryViewController
             stackView.bottomAnchor.constraint(equalTo: messageView.bottomAnchor, constant: -22),
             stackView.leadingAnchor.constraint(equalTo: messageView.leadingAnchor, constant: 30),
             stackView.trailingAnchor.constraint(equalTo: messageView.trailingAnchor, constant: -30),
-            messageView.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            messageView.centerXAnchor.constraint(equalTo: container.safeAreaLayoutGuide.centerXAnchor),
             messageView.centerYAnchor.constraint(equalTo: container.centerYAnchor)
         ])
         
-        messageView.alpha = 0
-        UIView.animate(withDuration: 0.12) { messageView.alpha = 1 }
+        // この後の処理に時間がかかっても札が見えるように、すぐ画面に出す
+        container.layoutIfNeeded()
+        CATransaction.flush()
         
         UIAccessibility.post(notification: .announcement, argument: "コピーしました")
         
@@ -721,6 +746,21 @@ extension HistoryViewController: UIGestureRecognizerDelegate
 {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool
     {
+        if gestureRecognizer === self.copyTapRecognizer
+        {
+            self.pressedItem = nil
+            
+            // 選択中と、動いている一覧を止めるために触れたときは、コピーしない
+            guard !self.tableView.isEditing, !self.tableView.isDecelerating,
+                  let indexPath = self.tableView.indexPathForRow(at: touch.location(in: self.tableView))
+            else { return false }
+            
+            // 指を離すまでに行がずれても、押したときの項目をコピーする
+            self.pressedItem = self.dataSource.item(at: indexPath)
+            self.copyFeedbackGenerator.prepare()
+            return true
+        }
+        
         guard gestureRecognizer === self.statusAreaTapRecognizer else { return true }
         guard self.tableView.isEditing, let window = gestureRecognizer.view else { return false }
         
