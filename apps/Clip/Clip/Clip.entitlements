@@ -6,7 +6,5 @@
 	<array>
 		<string>group.com.uki11.clip</string>
 	</array>
-	<key>inter-app-audio</key>
-	<true/>
 </dict>
 </plist>
