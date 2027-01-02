@@ -241,17 +241,19 @@ enum SourceAppName
     /// 名前が空で渡ってくると分かっているアプリ
     private static let knownNames = ["com.readdle.smartemail": "Spark"]
     
+    /// 履歴に残すもの。名前が空なら、ID をそのまま残す(どちらも空なら nil)
     static func resolve(name: String, bundleID: String) -> String?
     {
         if !name.isEmpty { return name }
-        guard !bundleID.isEmpty else { return nil }
-        if let known = self.knownNames[bundleID] { return known }
-        
-        // 設定の「追加できるアプリ」にあるもの
-        if let preset = LauncherStore.presets.first(where: { $0.bundleID == bundleID }) { return preset.title }
-        
-        // 分からなければ、ID の最後の部分(com.example.app なら app)
-        return bundleID.components(separatedBy: ".").last(where: { !$0.isEmpty })
+        return bundleID.isEmpty ? nil : bundleID
+    }
+    
+    /// 一覧に出す名前。残したものが ID で、名前が分かっていれば、その名前にする。分からなければ ID のまま出す。
+    /// 表示するときに置き換えるので、あとから名前を登録すれば、それまでの履歴にも効く
+    static func display(_ stored: String) -> String
+    {
+        if let known = self.knownNames[stored] { return known }
+        return LauncherStore.presets.first(where: { $0.bundleID == stored })?.title ?? stored
     }
 }
 

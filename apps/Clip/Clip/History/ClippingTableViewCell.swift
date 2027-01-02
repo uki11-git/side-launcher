@@ -40,6 +40,7 @@ class ClippingTableViewCell: UITableViewCell
         // 見出しにアプリ名が付いて長くなっても、日時が欠けないようにする
         self.dateLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         self.titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        self.titleLabel.lineBreakMode = .byTruncatingMiddle // アプリの ID が長いときに、区別できる末尾を残す
         
         // 自分用の変更: 一度に多くの履歴が見えるように、上下の余白を詰める(行と行の間は xib で 8pt にしてある)
         self.clippingView.insetsLayoutMarginsFromSafeArea = false
