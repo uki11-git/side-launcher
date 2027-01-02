@@ -77,6 +77,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationWillTerminate(_ application: UIApplication) {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
         MonitorLog.willTerminate()
+        ApplicationMonitor.shared.willTerminate()
     }
 }
 
@@ -202,6 +203,30 @@ struct SaveClippingIntent: AppIntent
         // 保存できた回数を数える。アプリを開いたときに読み直して「○○からペースト」と出るのを防ぐ
         await MainActor.run { DatabaseManager.shared.didSaveFromShortcut() }
         
+        return .result()
+    }
+}
+
+// MARK: - 見張りを再開 (Shortcuts) -
+// 自分用の追加: 「MyClipが止まっています」の通知をきっかけに、オートメーションから呼ぶ。
+// 呼ばれると iOS が MyClip を裏で起動し、起動時の処理(AppDelegate)でコピーの見張りが始まる。画面は開かない。
+
+@available(iOS 16.0, *)
+struct ResumeMonitoringIntent: AppIntent
+{
+    static var title: LocalizedStringResource = "見張りを再開"
+    static var description = IntentDescription("MyClipを裏で起動し、コピーの見張りを再開します。画面は開きません。")
+    static var openAppWhenRun: Bool = false
+    
+    func perform() async throws -> some IntentResult
+    {
+        await MainActor.run {
+            MonitorLog.didResumeFromShortcut()
+            ApplicationMonitor.shared.start() // すでに見張っていれば、何もしない
+        }
+        
+        // 位置情報の更新が始まるまで、裏で動く時間を確保する
+        try await Task.sleep(nanoseconds: 5_000_000_000)
         return .result()
     }
 }
