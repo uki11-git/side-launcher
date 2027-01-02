@@ -252,11 +252,11 @@ struct WidgetPrefs: Codable, Equatable {
     /// 「数字で指定」のときの大きさ(pt)。0.5 きざみ
     var points: Double = 9
     /// 開始時刻の見せ方。"auto" = おまかせ(ウィジェットごとの標準)、"off" = 出さない、"B" = 予定名の前に時刻、"C" = 時刻が上、"D" =「時」だけ
-    var time: String = "auto"
+    var time: String = "D"
     /// 時間割に出す時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
     var hours: String = "auto"
     /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の濃さ(%)。0 = 敷かない
-    var plate: Int = 0
+    var plate: Int = 80
     /// 写真の上の文字の色。"white" か "black"
     var photoInk: String = "white"
     /// 写真を暗く(黒い文字のときは明るく)する強さ(%)
@@ -295,12 +295,12 @@ struct WidgetPrefs: Codable, Equatable {
         size = (WidgetPrefs.sizes.contains(sz) || sz == WidgetPrefs.auto || sz == WidgetPrefs.custom) ? sz : "標準"
         let pt = (try? c.decodeIfPresent(Double.self, forKey: .points)) ?? 9
         points = max(6, min(20, (pt * 2).rounded() / 2))
-        let tm = (try? c.decodeIfPresent(String.self, forKey: .time)) ?? "auto"
-        time = WidgetPrefs.times.contains(tm) ? tm : "auto"
+        let tm = (try? c.decodeIfPresent(String.self, forKey: .time)) ?? "D"
+        time = WidgetPrefs.times.contains(tm) ? tm : "D"
         let hr = (try? c.decodeIfPresent(String.self, forKey: .hours)) ?? "auto"
         hours = WidgetPrefs.hourRanges.contains(hr) ? hr : "auto"
-        let pl = (try? c.decodeIfPresent(Int.self, forKey: .plate)) ?? 0
-        plate = WidgetPrefs.plates.contains(pl) ? pl : 0
+        let pl = (try? c.decodeIfPresent(Int.self, forKey: .plate)) ?? 80
+        plate = WidgetPrefs.plates.contains(pl) ? pl : 80
         photoInk = ((try? c.decodeIfPresent(String.self, forKey: .photoInk)) ?? "white") == "black" ? "black" : "white"
         let shade = (try? c.decodeIfPresent(Int.self, forKey: .photoShade)) ?? 40
         photoShade = max(0, min(80, shade))
@@ -332,26 +332,26 @@ struct AppSettings: Codable, Equatable {
 
     var monthStart: MonthStart = .month
     var todayMark: TodayMark = .circle
-    var otherMonth: OtherMonth = .badge
-    var setTabs: TabsPlace = .top
+    var otherMonth: OtherMonth = .both
+    var setTabs: TabsPlace = .bottom
     var dimPast: Bool = true
     var dock: DockPlace = .bottom
     var dockHide: Bool = false
     var theme: ThemeChoice = .auto
     var bgMode: BgMode = .auto
     var bgAuto: Int = 55
-    var plate: Bool = false
+    var plate: Bool = true
     var plateAlpha: Int = 70
     /// 色の帯の文字の色(カレンダーごと。light = 白 / dark = 黒。無ければ自動)
     var inks: [String: InkChoice] = [:]
     var looks: Looks = Looks()
     /// 文字の大きさ
-    var month: Int = 10
-    var week: Int = 11
-    var day: Int = 13
-    var list: Int = 15
-    var sheet: Int = 15
-    var showTime: Bool = false
+    var month: Int = 9
+    var week: Int = 9
+    var day: Int = 12
+    var list: Int = 14
+    var sheet: Int = 14
+    var showTime: Bool = true
     /// 表示しないカレンダー
     var hidden: [String] = []
     /// 仕事のカレンダー
@@ -376,26 +376,26 @@ struct AppSettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         monthStart = (try? c.decodeIfPresent(MonthStart.self, forKey: .monthStart)) ?? .month
         todayMark = (try? c.decodeIfPresent(TodayMark.self, forKey: .todayMark)) ?? .circle
-        otherMonth = (try? c.decodeIfPresent(OtherMonth.self, forKey: .otherMonth)) ?? .badge
-        setTabs = (try? c.decodeIfPresent(TabsPlace.self, forKey: .setTabs)) ?? .top
+        otherMonth = (try? c.decodeIfPresent(OtherMonth.self, forKey: .otherMonth)) ?? .both
+        setTabs = (try? c.decodeIfPresent(TabsPlace.self, forKey: .setTabs)) ?? .bottom
         dimPast = (try? c.decodeIfPresent(Bool.self, forKey: .dimPast)) ?? true
         dock = (try? c.decodeIfPresent(DockPlace.self, forKey: .dock)) ?? .bottom
         dockHide = (try? c.decodeIfPresent(Bool.self, forKey: .dockHide)) ?? false
         theme = (try? c.decodeIfPresent(ThemeChoice.self, forKey: .theme)) ?? .auto
         bgMode = (try? c.decodeIfPresent(BgMode.self, forKey: .bgMode)) ?? .auto
         bgAuto = AppSettings.percent((try? c.decodeIfPresent(Int.self, forKey: .bgAuto)) ?? 55)
-        plate = (try? c.decodeIfPresent(Bool.self, forKey: .plate)) ?? false
+        plate = (try? c.decodeIfPresent(Bool.self, forKey: .plate)) ?? true
         let alpha = (try? c.decodeIfPresent(Int.self, forKey: .plateAlpha)) ?? 70
         plateAlpha = AppSettings.plates.contains(alpha) ? alpha : 70
         let rawInks = (try? c.decodeIfPresent([String: InkChoice].self, forKey: .inks)) ?? [:]
         inks = rawInks.filter { $0.value != .auto }
         looks = (try? c.decodeIfPresent(Looks.self, forKey: .looks)) ?? Looks()
-        month = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .month)) ?? 10, 10)
-        week = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .week)) ?? 11, 11)
-        day = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .day)) ?? 13, 13)
-        sheet = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .sheet)) ?? 15, 15)
+        month = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .month)) ?? 9, 9)
+        week = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .week)) ?? 9, 9)
+        day = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .day)) ?? 12, 12)
+        sheet = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .sheet)) ?? 14, 14)
         list = AppSettings.size((try? c.decodeIfPresent(Int.self, forKey: .list)) ?? sheet, sheet)
-        showTime = (try? c.decodeIfPresent(Bool.self, forKey: .showTime)) ?? false
+        showTime = (try? c.decodeIfPresent(Bool.self, forKey: .showTime)) ?? true
         hidden = (try? c.decodeIfPresent([String].self, forKey: .hidden)) ?? []
         work = (try? c.decodeIfPresent([String].self, forKey: .work)) ?? []
         always = (try? c.decodeIfPresent([String].self, forKey: .always)) ?? []
