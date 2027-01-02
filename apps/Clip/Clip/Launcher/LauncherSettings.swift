@@ -305,7 +305,7 @@ struct SaveTimingView: View {
                     .foregroundStyle(.secondary)
             }
             if !entry.isSaved {
-                Text("直前と同じ内容か、先にMyClipを開いて保存済みか、10MBを超える画像なので、追加していません")
+                Text("行は増やしていません(直前と同じ内容なら、時刻だけを更新。先にMyClipを開いて保存済みの分と、10MBを超える画像も、ここに入ります)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

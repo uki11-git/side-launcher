@@ -371,6 +371,26 @@ public extension DatabaseManager
                     
                     if let sameItem = sameItem
                     {
+                        // 同じ内容をもう一度コピーしたときは、行を増やさずに、時刻(とアプリ名)だけを新しくする
+                        if let newDate = isRecopy ? Date() : copiedAt, sameItem == previousItem, sameItem.date < newDate
+                        {
+                            let oldDate = sameItem.date
+                            context.rollback() // 保存するつもりだった新しい項目を取り消す
+                            
+                            if let name = sourceApp ?? SourceAppStore.name(for: oldDate)
+                            {
+                                SourceAppStore.set(name, for: newDate)
+                            }
+                            sameItem.date = newDate
+                            context.transactionAuthor = Bundle.main.bundleIdentifier
+                            try context.save()
+                            SourceAppStore.remove(for: oldDate)
+                            
+                            let center = CFNotificationCenterGetDarwinNotifyCenter()
+                            CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
+                            throw PasteboardError.duplicateItem
+                        }
+                        
                         // アプリを先に開いて保存済みだったときは、そのときに分からなかったアプリ名だけを足す
                         if let sourceApp = sourceApp, SourceAppStore.name(for: sameItem.date) == nil
                         {
@@ -531,7 +551,15 @@ private extension PasteboardItem
         // 見出しの文字が同じでも、リンク先が違えば別の内容
         if let url = self.comparableURL, let otherURL = other.comparableURL, url != otherURL { return false }
         
-        return !self.comparableStrings.isDisjoint(with: other.comparableStrings)
+        if !self.comparableStrings.isDisjoint(with: other.comparableStrings) { return true }
+        guard isSameCopy else { return false }
+        
+        // 同じコピーでも、箇条書きの印や空白は、届き方によって少し変わる。文字と数字だけで比べる
+        func letters(_ strings: Set<String>) -> Set<String>
+        {
+            return Set(strings.map { String($0.filter { $0.isLetter || $0.isNumber }) }.filter { !$0.isEmpty })
+        }
+        return !letters(self.comparableStrings).isDisjoint(with: letters(other.comparableStrings))
     }
     
     private var comparableURL: String? {

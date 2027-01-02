@@ -161,6 +161,11 @@ struct SaveClippingIntent: AppIntent
     @Parameter(title: "内容")
     var content: String
     
+    /// 書式付きのコピーのときだけ渡ってくる。文字のほう(content)は、ショートカットが見出しを「# 」、太字を「**」に変えてしまうので、
+    /// こちらから文字だけを取り出す
+    @Parameter(title: "HTML")
+    var html: String?
+    
     /// 前の版のショートカットは渡してこないので、無くてもよい
     @Parameter(title: "コピー元のアプリ")
     var sourceApp: String?
@@ -171,6 +176,7 @@ struct SaveClippingIntent: AppIntent
     
     static var parameterSummary: some ParameterSummary {
         Summary("\(\.$content) を MyClip に保存") {
+            \.$html
             \.$sourceApp
             \.$sourceAppID
         }
@@ -183,7 +189,8 @@ struct SaveClippingIntent: AppIntent
         // ショートカットがクリップボードを文字にできなかったとき、目に見えない代用の文字(U+FFFC など)だけが
         // 渡されることがある。そのまま保存すると中身のない行になるので、取り除いてから判断する。
         let invisible = CharacterSet(charactersIn: "\u{FFFC}\u{FFFD}\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}")
-        let text = String(String.UnicodeScalarView(self.content.unicodeScalars.filter { !invisible.contains($0) }))
+        let content = self.html.flatMap { ShortcutHTML.plainText(from: $0) } ?? self.content
+        let text = String(String.UnicodeScalarView(content.unicodeScalars.filter { !invisible.contains($0) }))
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
         
@@ -244,6 +251,126 @@ struct SaveImageClippingIntent: AppIntent
         try await ShortcutSaver.save(itemProvider, appName: self.sourceApp, appID: self.sourceAppID, startDate: startDate)
         
         return .result()
+    }
+}
+
+/// ショートカットの「リッチテキストからHTMLを作成」の結果から、文字だけを取り出す。
+/// 形は決まっていて(Cocoa HTML Writer)、1段落が1つの <p>、空の行は <p><br></p>、箇条書きは <li> になる
+enum ShortcutHTML
+{
+    /// 取り出せなければ nil
+    static func plainText(from html: String) -> String?
+    {
+        guard let bodyTag = html.range(of: "<body", options: .caseInsensitive),
+              let bodyStart = html.range(of: ">", range: bodyTag.upperBound ..< html.endIndex)?.upperBound
+        else { return nil }
+        let bodyEnd = html.range(of: "</body", options: [.caseInsensitive, .backwards])?.lowerBound ?? html.endIndex
+        guard bodyStart < bodyEnd else { return nil }
+        
+        var lines = [String]()
+        var line = ""
+        var isAfterBreak = false
+        /// 入れ子の箇条書き。番号付きなら次の番号、印だけなら nil
+        var lists = [Int?]()
+        var cellDepth = 0
+        
+        func endLine()
+        {
+            lines.append(line)
+            line = ""
+            isAfterBreak = false
+        }
+        
+        var rest = html[bodyStart ..< bodyEnd]
+        while !rest.isEmpty
+        {
+            guard rest.first == "<", let tagEnd = rest.firstIndex(of: ">") else
+            {
+                // 次のタグまでの文字。先頭の「<」が閉じていないときは、文字として扱う
+                let searchStart = rest.index(after: rest.startIndex)
+                let end = rest[searchStart...].firstIndex(of: "<") ?? rest.endIndex
+                let text = self.decoded(String(rest[..<end]))
+                if !text.isEmpty
+                {
+                    line += text
+                    isAfterBreak = false
+                }
+                rest = rest[end...]
+                continue
+            }
+            
+            let tag = rest[rest.index(after: rest.startIndex) ..< tagEnd].lowercased()
+            rest = rest[rest.index(after: tagEnd)...]
+            let name = String(tag.prefix(while: { !$0.isWhitespace && $0 != ">" }))
+            
+            switch name
+            {
+            case "br", "br/":
+                endLine()
+                isAfterBreak = true
+            case "/p", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6":
+                if cellDepth > 0 { continue } // 表のマスの中では、行を変えない
+                if line.isEmpty, isAfterBreak { isAfterBreak = false } // 段落の最後の <br> は、改行に数えない
+                else if line.isEmpty, !lists.isEmpty { continue }
+                else { endLine() }
+            case "ul", "ol":
+                if !line.isEmpty { endLine() }
+                lists.append(name == "ol" ? 1 : nil)
+            case "/ul", "/ol":
+                if !lists.isEmpty { lists.removeLast() }
+            case "li":
+                if !line.isEmpty { endLine() }
+                line = String(repeating: "  ", count: max(0, lists.count - 1))
+                if let number = lists.last ?? nil
+                {
+                    line += "\(number). "
+                    lists[lists.count - 1] = number + 1
+                }
+                else
+                {
+                    line += "• "
+                }
+            case "td", "th": cellDepth += 1
+            case "/td", "/th":
+                cellDepth = max(0, cellDepth - 1)
+                line += "\t"
+            case "/tr":
+                if line.hasSuffix("\t") { line.removeLast() }
+                endLine()
+            case "/li", "/div", "/blockquote":
+                if !line.isEmpty { endLine() }
+            default: break
+            }
+        }
+        if !line.isEmpty { endLine() }
+        
+        let text = lines.joined(separator: "\n")
+        return text.contains(where: { !$0.isWhitespace }) ? text : nil
+    }
+    
+    /// タグの間の文字を、元の文字に戻す
+    private static func decoded(_ source: String) -> String
+    {
+        // HTML の中の改行は、見やすさのためのもの。タグとタグの間なら捨て、文の途中なら空白にする
+        var text = source.replacingOccurrences(of: "\r\n", with: "\n")
+        if text.contains("\n")
+        {
+            text = text.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: " ")
+        }
+        guard text.contains("&") || text.contains("\u{00A0}") else { return text }
+        
+        for (entity, character) in [("&nbsp;", " "), ("\u{00A0}", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&#39;", "'")]
+        {
+            text = text.replacingOccurrences(of: entity, with: character)
+        }
+        
+        // 「&#12354;」のような番号での書き方
+        while let range = text.range(of: "&#[0-9]{1,7};", options: .regularExpression)
+        {
+            let scalar = UInt32(text[range].dropFirst(2).dropLast()).flatMap { Unicode.Scalar($0) }
+            text.replaceSubrange(range, with: scalar.map { String(Character($0)) } ?? "")
+        }
+        return text.replacingOccurrences(of: "&amp;", with: "&")
     }
 }
 
