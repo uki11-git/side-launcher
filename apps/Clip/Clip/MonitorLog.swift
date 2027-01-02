@@ -94,3 +94,72 @@ enum MonitorLog
         return formatter.string(from: date)
     }
 }
+
+/// コピーに気づいてから、ショートカット経由で保存し終わるまでにかかった時間の記録。新しい順に残す
+enum SaveTimingLog
+{
+    struct Entry: Codable
+    {
+        /// MyClip がコピーに気づいた時刻
+        var copiedAt: Date
+        /// 気づいてから、ショートカットが中身を渡してくるまで(秒)
+        var waiting: TimeInterval
+        /// 渡されてから、保存し終わるまで(秒)
+        var saving: TimeInterval
+        /// 前に中身を受け取ってからのコピーの回数。2以上なら、途中の分が抜けた可能性がある
+        var copies: Int
+        /// false なら、直前と同じ内容だったので保存しなかった
+        var isSaved: Bool
+        
+        var total: TimeInterval { return self.waiting + self.saving }
+    }
+    
+    /// まだ中身を受け取っていないコピー
+    struct Copy
+    {
+        var date: Date
+        var count: Int
+    }
+    
+    private static let entriesKey = "saveTimingEntries"
+    private static var pendingCopy: Copy?
+    
+    static var entries: [Entry] {
+        guard let data = UserDefaults.standard.data(forKey: self.entriesKey) else { return [] }
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+    }
+    
+    /// コピーに気づいたときに、メインスレッドで呼ぶ
+    static func didCopy(at date: Date)
+    {
+        // 画像など、ショートカットが渡してこないコピーもある。古い分は数えない
+        if let pending = self.pendingCopy, date.timeIntervalSince(pending.date) < 30
+        {
+            self.pendingCopy = Copy(date: date, count: pending.count + 1)
+        }
+        else
+        {
+            self.pendingCopy = Copy(date: date, count: 1)
+        }
+    }
+    
+    /// ショートカットが中身を渡してきたときに、メインスレッドで呼ぶ。
+    /// ショートカットは動いた時点のクリップボードを読むので、最後のコピーの中身とみなす
+    static func takeCopy() -> Copy?
+    {
+        defer { self.pendingCopy = nil }
+        guard let pending = self.pendingCopy, Date().timeIntervalSince(pending.date) < 300 else { return nil }
+        return pending
+    }
+    
+    static func add(_ entry: Entry)
+    {
+        guard let data = try? JSONEncoder().encode(Array(([entry] + self.entries).prefix(50))) else { return }
+        UserDefaults.standard.set(data, forKey: self.entriesKey)
+    }
+    
+    static func removeAll()
+    {
+        UserDefaults.standard.removeObject(forKey: self.entriesKey)
+    }
+}

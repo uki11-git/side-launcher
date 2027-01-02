@@ -166,12 +166,16 @@ struct SaveClippingIntent: AppIntent
     
     func perform() async throws -> some IntentResult
     {
+        let startDate = Date()
+        
         // ショートカットがクリップボードを文字にできなかったとき、目に見えない代用の文字(U+FFFC など)だけが
         // 渡されることがある。そのまま保存すると中身のない行になるので、取り除いてから判断する。
         let invisible = CharacterSet(charactersIn: "\u{FFFC}\u{FFFD}\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}")
         let text = String(String.UnicodeScalarView(self.content.unicodeScalars.filter { !invisible.contains($0) }))
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
+        
+        let copy = await MainActor.run { SaveTimingLog.takeCopy() }
         
         let itemProvider: NSItemProvider
         if !trimmed.contains(where: { $0.isWhitespace }), let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
@@ -189,19 +193,27 @@ struct SaveClippingIntent: AppIntent
             }
         }
         
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            DatabaseManager.shared.save(itemProvider: itemProvider) { (result) in
+        let isSaved = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
+            DatabaseManager.shared.save(itemProvider: itemProvider, copiedAt: copy?.date) { (result) in
                 switch result
                 {
-                case .success: continuation.resume()
-                case .failure(PasteboardError.duplicateItem): continuation.resume() // 直前と同じ内容は、保存せずに成功として扱う
+                case .success: continuation.resume(returning: true)
+                case .failure(PasteboardError.duplicateItem): continuation.resume(returning: false) // 直前と同じ内容は、保存せずに成功として扱う
                 case .failure(let error): continuation.resume(throwing: error)
                 }
             }
         }
         
         // 保存できた回数を数える。アプリを開いたときに読み直して「○○からペースト」と出るのを防ぐ
-        await MainActor.run { DatabaseManager.shared.didSaveFromShortcut() }
+        await MainActor.run {
+            DatabaseManager.shared.didSaveFromShortcut()
+            
+            if let copy = copy
+            {
+                SaveTimingLog.add(.init(copiedAt: copy.date, waiting: max(0, startDate.timeIntervalSince(copy.date)),
+                                        saving: Date().timeIntervalSince(startDate), copies: copy.count, isSaved: isSaved))
+            }
+        }
         
         return .result()
     }

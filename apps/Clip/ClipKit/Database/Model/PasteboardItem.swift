@@ -26,7 +26,7 @@ private extension PasteboardItemRepresentation.RepresentationType
 public class PasteboardItem: NSManagedObject, Identifiable
 {
     /* Properties */
-    @NSManaged public private(set) var date: Date
+    @NSManaged public internal(set) var date: Date
     @NSManaged public var isMarkedForDeletion: Bool
     
     // 自分用の変更: 位置情報は保存しない。保存先の形を変えずに済むよう項目だけ残し、以前の版が付けた分を消すときにだけ使う。

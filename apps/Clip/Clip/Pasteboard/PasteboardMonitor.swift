@@ -71,12 +71,17 @@ private extension PasteboardMonitor
             return
         }
         
+        let date = Date()
+        
         DispatchQueue.main.async {
             if UIApplication.shared.applicationState != .background
             {
                 // Don't present notifications for items copied from within Clip.
                 guard !UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping]) else { return }
             }
+            
+            // 自分用の追加: 保存し終わるまでの時間を測るため、気づいた時刻を覚える
+            SaveTimingLog.didCopy(at: date)
             
             UNUserNotificationCenter.current().getNotificationSettings { (settings) in
                 if settings.soundSetting == .enabled

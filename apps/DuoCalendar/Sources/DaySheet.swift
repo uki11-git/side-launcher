@@ -49,8 +49,8 @@ struct DaySheetContent: View {
 
 /// シートを出す・閉じる・高さを決める役
 final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
-    // 止まる高さ。1 回はらえば閉じるよう、ふだんは 1 か所だけにする。
-    // 一覧が画面の半分に入りきらない日だけ、広げた高さ(high)を足す
+    // 止まる高さ。一覧は、予定の件数にかかわらず画面の半分(low)で止める。1 回はらえば閉じるよう、ふだんは 1 か所だけにする。
+    // 一覧が画面の半分に入りきらない日だけ、上に引いて広げた高さ(high)を足す
     private static let low = UISheetPresentationController.Detent.Identifier("low")
     private static let high = UISheetPresentationController.Detent.Identifier("high")
     private static let detail = UISheetPresentationController.Detent.Identifier("detail")
@@ -71,7 +71,7 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
 
     // 中身の高さ
     private var headerHeight: CGFloat = 66
-    /// 開いてから出した一覧のうち、いちばん高いもの。日を替えても縮めないために、大きいほうを残す
+    /// 一覧の高さ。広げている間は、日を替えても縮めないよう、大きいほうを残す
     private var listHeight: CGFloat?
     private var detailHeight: CGFloat?
     private var refreshQueued = false
@@ -216,7 +216,7 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
                 detailHeight = size(EventDetailView(event: event, measuring: true), width: width)
             }
         } else {
-            listHeight = max(listHeight ?? 0, size(DayListContent(day: panel.day), width: width))
+            keep(list: size(DayListContent(day: panel.day), width: width))
         }
     }
 
@@ -224,6 +224,22 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         let probe = UIHostingController(rootView: view.environment(store).frame(width: width))
         probe.safeAreaRegions = []
         return probe.sizeThatFits(in: CGSize(width: width, height: 10000)).height
+    }
+
+    /// いま、上に引いて広げているか
+    private var expanded: Bool {
+        sheetController?.sheetPresentationController?.selectedDetentIdentifier == DaySheetHost.high
+    }
+
+    private func keep(list: CGFloat) {
+        listHeight = expanded ? max(listHeight ?? 0, list) : list
+    }
+
+    /// 一覧がふだん止まる高さ。画面の高さの、ちょうど半分。
+    /// 止まる高さの数字には下の空き(ホームバーのぶん)を含めない決まりなので、そのぶんを引く
+    private func half(limit: CGFloat) -> CGFloat {
+        let bottom = window?.safeAreaInsets.bottom ?? 0
+        return min(max(180, frame.height * 0.5 - bottom), limit * 0.76)
     }
 
     /// 一覧を全部出すのに要る高さ
@@ -237,16 +253,16 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         case DaySheetHost.detail:
             return min(headerHeight + (detailHeight ?? limit), limit * 0.76).rounded()
         case DaySheetHost.high:
-            return min(listWanted, limit * 0.76).rounded()
+            return max(half(limit: limit), min(listWanted, limit * 0.76)).rounded()
         default:
-            return min(listWanted, limit * 0.5).rounded()
+            return half(limit: limit).rounded()
         }
     }
 
     /// いまの中身に合う、止まる高さの並び
     private var wantedDetents: [UISheetPresentationController.Detent.Identifier] {
         if showingDetail { return [DaySheetHost.detail] }
-        return listWanted > limit * 0.5 + 24 ? [DaySheetHost.low, DaySheetHost.high] : [DaySheetHost.low]
+        return listWanted > half(limit: limit) + 24 ? [DaySheetHost.low, DaySheetHost.high] : [DaySheetHost.low]
     }
 
     private func apply(to sheet: UISheetPresentationController, select: Bool) {
@@ -273,9 +289,9 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     }
 
     private func measured(list: CGFloat) {
-        let next = max(listHeight ?? 0, list)
-        if let now = listHeight, abs(next - now) < 0.5 { return }
-        listHeight = next
+        let before = listHeight
+        keep(list: list)
+        if let old = before, let now = listHeight, abs(now - old) < 0.5 { return }
         queueRefresh()
     }
 
@@ -303,6 +319,13 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     }
 
     // MARK: UISheetPresentationControllerDelegate
+
+    /// 広げた高さから半分に戻したとき。いまの日の一覧で測り直し、入りきる日なら、もう広げられないようにする
+    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
+        if closing || showingDetail || expanded { return }
+        premeasure()
+        queueRefresh()
+    }
 
     /// 指で下へはらって閉じたとき
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {

@@ -129,11 +129,16 @@ struct LauncherSettingsView: View {
             .onChange(of: historyLimit) { _, limit in
                 UserDefaults.shared.historyLimit = limit
             }
+            Picker("時刻の表示", selection: $store.showsCopyDate) {
+                Text("コピーした日時").tag(true)
+                Text("どのくらい前か").tag(false)
+            }
         }
     }
 
     private var monitorSection: some View {
         Section {
+            NavigationLink("保存にかかった時間") { SaveTimingView() }
             NavigationLink("裏で止まった記録") {
                 List {
                     if MonitorLog.entries.isEmpty {
@@ -217,6 +222,89 @@ struct LauncherSettingsView: View {
         }
         .foregroundStyle(.primary)
         .contentShape(Rectangle())
+    }
+}
+
+/// コピーに気づいてから保存し終わるまでの時間の一覧
+struct SaveTimingView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var entries = SaveTimingLog.entries
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "M/d HH:mm:ss"
+        return formatter
+    }()
+
+    private func seconds(_ value: TimeInterval) -> String {
+        String(format: "%.1f秒", value)
+    }
+
+    var body: some View {
+        List {
+            if entries.isEmpty {
+                Text("まだ記録はありません")
+                    .foregroundStyle(.secondary)
+            } else {
+                summarySection
+                Section("新しい順") {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                        row(entry)
+                    }
+                }
+                Section {
+                    Button("記録を消す", role: .destructive) {
+                        SaveTimingLog.removeAll()
+                        entries = []
+                    }
+                }
+            }
+        }
+        .navigationTitle("保存にかかった時間")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { entries = SaveTimingLog.entries }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { entries = SaveTimingLog.entries }
+        }
+    }
+
+    private var summarySection: some View {
+        let totals = entries.map(\.total)
+        return Section {
+            LabeledContent("平均", value: seconds(totals.reduce(0, +) / Double(totals.count)))
+            LabeledContent("最短", value: seconds(totals.min() ?? 0))
+            LabeledContent("最長", value: seconds(totals.max() ?? 0))
+        } header: {
+            Text("直近\(entries.count)回")
+        } footer: {
+            Text("MyClipがコピーに気づいてから、保存し終わるまでの時間です。最長より長くあけてコピーすれば、抜けにくくなります。")
+        }
+    }
+
+    private func row(_ entry: SaveTimingLog.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(Self.dateFormatter.string(from: entry.copiedAt))
+                Spacer()
+                Text(seconds(entry.total))
+                    .fontWeight(.semibold)
+            }
+            .monospacedDigit()
+            Text("ショートカットが動くまで\(seconds(entry.waiting))、保存\(seconds(entry.saving))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if entry.copies > 1 {
+                Text("この間にコピーが\(entry.copies)回。途中の分は抜けた可能性があります")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+            if !entry.isSaved {
+                Text("直前と同じ内容なので、保存していません")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

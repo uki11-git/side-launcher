@@ -49,6 +49,15 @@ class HistoryViewController: UITableViewController
     var isBlackTheme = false {
         didSet { if self.isViewLoaded, self.isBlackTheme != oldValue { self.applyTheme() } }
     }
+    /// 履歴の時刻を、コピーした日時(秒まで)で出すか。false なら「3m」のような、今からどのくらい前か
+    var showsCopyDate = true {
+        didSet { if self.isViewLoaded, self.showsCopyDate != oldValue { self.tableView.reloadData() } }
+    }
+    private lazy var copyDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
     private let gradientViews = NSHashTable<GradientView>.weakObjects()
     private weak var placeholderView: RSTPlaceholderView?
     
@@ -62,6 +71,7 @@ class HistoryViewController: UITableViewController
     /// メニューは触れた時点で先に消えることがあるので、表示中かどうかを自分で覚えておく
     private var isMenuOpen = false
     private var menuCount = 0
+    private var menuShownDate = Date.distantPast
     private lazy var copyTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleCopyTap(_:)))
         recognizer.delegate = self
@@ -497,7 +507,14 @@ private extension HistoryViewController
     
     func updateDate(for cell: ClippingTableViewCell, item: PasteboardItem)
     {
-        if Date().timeIntervalSince(item.date) < 2
+        if self.showsCopyDate
+        {
+            // 今年でなければ、年も出す
+            let isThisYear = Calendar.current.isDate(item.date, equalTo: Date(), toGranularity: .year)
+            self.copyDateFormatter.dateFormat = isThisYear ? "M/d HH:mm:ss" : "yyyy/M/d HH:mm:ss"
+            cell.dateLabel.text = self.copyDateFormatter.string(from: item.date)
+        }
+        else if Date().timeIntervalSince(item.date) < 2
         {
             cell.dateLabel.text = NSLocalizedString("now", comment: "")
         }
@@ -523,6 +540,7 @@ private extension HistoryViewController
         
         self.isMenuOpen = true
         self.menuCount += 1
+        self.menuShownDate = Date()
     }
     
     func startUpdating()
@@ -606,9 +624,11 @@ private extension HistoryViewController
     @objc func menuDidHide(_ notification: Notification)
     {
         // 外側を押したときは、その押した動きが「押してコピー」に届くまで、少しだけ覚えておく
+        // 出した直後に届くのは、前のメニューの分などなので、無視する
+        guard Date().timeIntervalSince(self.menuShownDate) > 0.3 else { return }
         let count = self.menuCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self = self, self.menuCount == count else { return }
+            guard let self = self, self.menuCount == count, !UIMenuController.shared.isMenuVisible else { return }
             self.isMenuOpen = false
         }
     }
@@ -647,14 +667,12 @@ extension HistoryViewController
     
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath)
     {
-        // 自分用の変更: 押したら、メニューを出さずにすぐコピーする。選択中は、選ぶだけ。
+        // 自分用の変更: ここでは、選択中に選ぶだけ。押してコピーするのは copyTapRecognizer だけに任せる。
+        // (ここでもコピーすると、copyTapRecognizer が受け取らなかったタップ(長押しのメニューを閉じるときなど)でもコピーされてしまう)
         if tableView.isEditing
         {
             self.updateBarButtons()
-            return
         }
-        
-        self.copyItem(at: indexPath)
     }
     
     override func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath)
@@ -669,11 +687,6 @@ extension HistoryViewController
 // 自分用の追加: 押してコピー、選んでまとめて削除
 private extension HistoryViewController
 {
-    func copyItem(at indexPath: IndexPath)
-    {
-        self.copyItem(self.dataSource.item(at: indexPath))
-    }
-    
     func copyItem(_ item: PasteboardItem)
     {
         // 初回はクリップボードへの書き込みに時間がかかることがあるので、先に札を出す
@@ -878,7 +891,8 @@ extension HistoryViewController: UIGestureRecognizerDelegate
             {
                 self.isMenuOpen = false
                 UIMenuController.shared.setMenuVisible(false, animated: true)
-                return false
+                // 受け取ったうえで、何もコピーしない(pressedItem が空なので)。ほかの処理にも、このタップを渡さない
+                return true
             }
             
             // 選択中と、動いている一覧を止めるために触れたときは、コピーしない
