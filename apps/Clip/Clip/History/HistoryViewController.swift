@@ -85,6 +85,11 @@ class HistoryViewController: UITableViewController
     private var menuShownDate = Date.distantPast
     /// 外側を押してメニューを閉じた時刻。同じ押し方で、抜き出しボタンが動かないようにする
     private var menuClosedDate = Date.distantPast
+    /// 「選択」で選んでいる最中か。スワイプで削除ボタンが出ている間も tableView.isEditing は true になることがあるので、分けて覚える
+    private var isSelecting = false
+    /// 左へスワイプして、削除ボタンが出ているか。出ている間に行を押したら、コピーせずに閉じるだけにする
+    private var isSwipeOpen = false
+    private var swipeClosedDate = Date.distantPast
     private lazy var copyTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleCopyTap(_:)))
         recognizer.delegate = self
@@ -277,8 +282,7 @@ extension HistoryViewController
     {
         guard let item = self.selectedItem else { return }
         
-        // 実際に保存するのは、アプリが裏に回ったとき。それまでは取り消せる。
-        self.setMarkedForDeletion(true, for: [item])
+        self.removeItems([item])
     }
     
     @objc func _share(_ sender: Any?)
@@ -309,6 +313,30 @@ private extension HistoryViewController
         self.undoManager?.registerUndo(withTarget: self) { (viewController) in
             viewController.setMarkedForDeletion(!isMarked, for: items)
         }
+    }
+    
+    /// 行の中身を先に消してから、残りの行を詰める。
+    /// 実際に保存するのは、アプリが裏に回ったとき。それまでは、端末を振れば取り消せる
+    func removeItems(_ items: [PasteboardItem], completionHandler: (() -> Void)? = nil)
+    {
+        let itemIDs = Set(items.map { AnyHashable($0.objectID) })
+        let cells = self.tableView.visibleCells.compactMap { $0 as? ClippingTableViewCell }.filter { $0.itemID.map { itemIDs.contains($0) } ?? false }
+        
+        self.tableView.isUserInteractionEnabled = false
+        UIView.animate(withDuration: cells.isEmpty ? 0 : 0.18, animations: {
+            cells.forEach { $0.hideContents() }
+        }, completion: { [weak self] _ in
+            guard let self = self else { return }
+            
+            CATransaction.begin()
+            CATransaction.setCompletionBlock {
+                self.tableView.isUserInteractionEnabled = true
+                completionHandler?()
+            }
+            self.setMarkedForDeletion(true, for: items)
+            DatabaseManager.shared.persistentContainer.viewContext.processPendingChanges() // ここで一覧から行が消える
+            CATransaction.commit()
+        })
     }
     
     func subscribe()
@@ -393,7 +421,7 @@ private extension HistoryViewController
         
         // 選択中は、見出し(○件を選択)の右にボタンが3つ並ぶので、文字を小さくして場所を空ける
         var largeAttributes = attributes
-        if self.usesLauncher, self.tableView.isEditing
+        if self.usesLauncher, self.isSelecting
         {
             largeAttributes[.font] = UIFont.systemFont(ofSize: 24, weight: .bold)
         }
@@ -462,7 +490,7 @@ private extension HistoryViewController
         let thumbnail = content.kind == .image ? ClippingThumbnails.cached(for: item) : nil
         
         cell.configure(itemID: itemID, content: content, thumbnail: thumbnail, date: self.dateText(for: item.date), app: self.sourceApp(for: item),
-                       isCopied: self.copiedItemID == itemID, isSelecting: self.tableView.isEditing, theme: self.theme) { [weak self, weak item] (part) in
+                       isCopied: self.copiedItemID == itemID, isSelecting: self.isSelecting, theme: self.theme) { [weak self, weak item] (part) in
             guard let self = self, let item = item else { return false }
             return self.copyPart(part, of: item)
         }
@@ -648,6 +676,36 @@ extension HistoryViewController
         }
     }
     
+    // 自分用の追加: 左へスワイプして削除。最後まで引くと、そのまま削除する
+    override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration?
+    {
+        guard !self.isSelecting, let item = self.item(at: indexPath) else { return nil }
+        
+        let action = UIContextualAction(style: .destructive, title: "削除") { [weak self] (_, _, completionHandler) in
+            guard let self = self else { return completionHandler(false) }
+            // 行は指で左へ引かれていて重ならないので、中身を先に消さずに、そのまま外す
+            self.setMarkedForDeletion(true, for: [item])
+            DatabaseManager.shared.persistentContainer.viewContext.processPendingChanges()
+            completionHandler(true)
+        }
+        action.image = UIImage(systemName: "trash")
+        
+        let configuration = UISwipeActionsConfiguration(actions: [action])
+        configuration.performsFirstActionWithFullSwipe = true
+        return configuration
+    }
+    
+    override func tableView(_ tableView: UITableView, willBeginEditingRowAt indexPath: IndexPath)
+    {
+        self.isSwipeOpen = true
+    }
+    
+    override func tableView(_ tableView: UITableView, didEndEditingRowAt indexPath: IndexPath?)
+    {
+        self.isSwipeOpen = false
+        self.swipeClosedDate = Date()
+    }
+    
     override func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath)
     {
         if tableView.isEditing
@@ -681,6 +739,7 @@ private extension HistoryViewController
             return false
         }
         guard Date().timeIntervalSince(self.menuClosedDate) > 0.6 else { return false }
+        guard !self.isSwipeOpen, Date().timeIntervalSince(self.swipeClosedDate) > 0.3 else { return false }
         guard !self.tableView.isEditing, !item.isDeleted, item.managedObjectContext != nil else { return false }
         
         self.showCopied(itemID: nil, content: ClippingContent.text(part.text), app: self.sourceApp(for: item), thumbnail: nil)
@@ -861,7 +920,7 @@ private extension HistoryViewController
     
     func updateBarButtons()
     {
-        if self.tableView.isEditing
+        if self.isSelecting
         {
             let count = self.tableView.indexPathsForSelectedRows?.count ?? 0
             self.deleteButtonItem.isEnabled = (count > 0)
@@ -881,6 +940,7 @@ private extension HistoryViewController
     
     func setSelecting(_ selecting: Bool)
     {
+        self.isSelecting = selecting
         self.tableView.setEditing(selecting, animated: true)
         self.applyNavigationBarColors()
         self.tableView.reloadData()
@@ -918,17 +978,17 @@ private extension HistoryViewController
         let alertController = UIAlertController(title: "\(items.count)件を削除しますか?", message: nil, preferredStyle: .alert)
         alertController.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
         alertController.addAction(UIAlertAction(title: "削除", style: .destructive) { [weak self] _ in
-            // 1件ずつの削除と同じやり方(削除の印を付ける)。実際に消えるのは、アプリが裏に回ったとき。
-            self?.setMarkedForDeletion(true, for: items)
-            
-            self?.setSelecting(false)
+            // 選択を終えると一覧を読み直すので、行が詰まり終わってからにする(途中で読み直すと、表示が乱れる)
+            self?.removeItems(items) {
+                self?.setSelecting(false)
+            }
         })
         self.present(alertController, animated: true)
     }
     
     @objc func handleStatusAreaTap(_ gestureRecognizer: UITapGestureRecognizer)
     {
-        guard self.tableView.isEditing, self.presentedViewController == nil else { return }
+        guard self.isSelecting, self.presentedViewController == nil else { return }
         self.setSelecting(false)
     }
     
@@ -965,7 +1025,7 @@ extension HistoryViewController
     /// 右上の「完了」と、サイドボタンで呼ばれたときに、選択中なら終える
     func endSelecting()
     {
-        guard self.isViewLoaded, self.tableView.isEditing else { return }
+        guard self.isViewLoaded, self.isSelecting else { return }
         self.finishSelecting()
     }
 }
@@ -1017,6 +1077,9 @@ extension HistoryViewController: UIGestureRecognizerDelegate
                 return true
             }
             
+            // 削除ボタンが出ているときは、閉じるだけにする
+            guard !self.isSwipeOpen, Date().timeIntervalSince(self.swipeClosedDate) > 0.3 else { return false }
+            
             // 上の面と、抜き出しボタンを押したときは、行全体をコピーしない
             guard !self.isInCurrentView(touch.location(in: self.currentView)), !self.isInButton(touch.view) else { return false }
             
@@ -1032,7 +1095,7 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         }
         
         guard gestureRecognizer === self.statusAreaTapRecognizer else { return true }
-        guard self.tableView.isEditing, let window = gestureRecognizer.view else { return false }
+        guard self.isSelecting, let window = gestureRecognizer.view else { return false }
         
         // 右端の列があるのは、閉じた状態、開いた横向き、並べて表示したときの右側。
         // 時計と電池そのものを押すとコントロールセンターが開き、アプリには届かない。

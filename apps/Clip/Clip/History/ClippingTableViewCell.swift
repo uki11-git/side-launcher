@@ -135,6 +135,7 @@ class ClippingTableViewCell: UITableViewCell
     /// 今出している項目。画像の読み込みが終わったときに、まだ同じ項目かを確かめる
     private(set) var itemID: AnyHashable?
     private var partHandler: ((ClippingContent.Part) -> Bool)?
+    private var hiddenViews = [UIView]()
     
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?)
     {
@@ -240,6 +241,8 @@ class ClippingTableViewCell: UITableViewCell
     func configure(itemID: AnyHashable, content: ClippingContent, thumbnail: UIImage?, date: String?, app: String?,
                    isCopied: Bool, isSelecting: Bool, theme: ClippingTheme, partHandler: @escaping (ClippingContent.Part) -> Bool)
     {
+        self.restoreContents()
+        
         let isSameItem = self.itemID == itemID
         self.itemID = itemID
         self.partHandler = partHandler
@@ -270,6 +273,26 @@ class ClippingTableViewCell: UITableViewCell
         {
             self.partsView.contentOffset.x = -self.partsView.contentInset.left
         }
+    }
+    
+    /// 削除する前に、行の中身(選択の丸や区切り線も)を見えなくする。アニメーションの中で呼ぶ。
+    /// 行の背景は透明なので、見えたまま消すと、詰まってくる行と文字が重なる
+    func hideContents()
+    {
+        self.hiddenViews = self.subviews
+        self.hiddenViews.forEach { $0.alpha = 0 }
+    }
+    
+    private func restoreContents()
+    {
+        self.hiddenViews.forEach { $0.alpha = 1 }
+        self.hiddenViews.removeAll()
+    }
+    
+    override func prepareForReuse()
+    {
+        super.prepareForReuse()
+        self.restoreContents()
     }
     
     func setCopied(_ isCopied: Bool, kind: ClippingContent.Kind, theme: ClippingTheme)
