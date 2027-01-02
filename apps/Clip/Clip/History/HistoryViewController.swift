@@ -61,7 +61,7 @@ class HistoryViewController: UITableViewController
     var isBlackTheme = false {
         didSet { if self.isViewLoaded, self.isBlackTheme != oldValue { self.applyTheme() } }
     }
-    /// 履歴の時刻を、コピーした日時(秒まで)で出すか。false なら「3m」のような、今からどのくらい前か
+    /// 履歴の時刻を、コピーした日時(月/日 時:分)で出すか。false なら「3m」のような、今からどのくらい前か
     var showsCopyDate = true {
         didSet { if self.isViewLoaded, self.showsCopyDate != oldValue { self.tableView.reloadData(); self.updateCurrentView() } }
     }
@@ -475,21 +475,13 @@ private extension HistoryViewController
         self.startUpdating()
     }
     
-    /// 右に出す時刻。今日なら時刻だけ、それより前は日付も、今年でなければ年も出す
+    /// 右に出す時刻。「1/2 18:02」の形。今年でなければ年も出す
     func dateText(for date: Date) -> String?
     {
         if self.showsCopyDate
         {
-            let calendar = Calendar.current
-            if calendar.isDateInToday(date)
-            {
-                self.copyDateFormatter.dateFormat = "HH:mm:ss"
-            }
-            else
-            {
-                let isThisYear = calendar.isDate(date, equalTo: Date(), toGranularity: .year)
-                self.copyDateFormatter.dateFormat = isThisYear ? "M/d HH:mm:ss" : "yyyy/M/d HH:mm:ss"
-            }
+            let isThisYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+            self.copyDateFormatter.dateFormat = isThisYear ? "M/d HH:mm" : "yyyy/M/d HH:mm"
             return self.copyDateFormatter.string(from: date)
         }
         
