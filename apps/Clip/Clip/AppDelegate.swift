@@ -149,6 +149,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate
 // アプリ自身は裏でクリップボードを読めないので、読むのはショートカット側に任せている。
 
 import AppIntents
+import UniformTypeIdentifiers
 
 @available(iOS 16.0, *)
 struct SaveClippingIntent: AppIntent
@@ -210,7 +211,7 @@ struct SaveImageClippingIntent: AppIntent
     static var description = IntentDescription("受け取った画像を、元の大きさのまま MyClip の履歴に保存します。")
     static var openAppWhenRun: Bool = false
     
-    @Parameter(title: "画像", supportedTypeIdentifiers: ["public.image"])
+    @Parameter(title: "画像", supportedContentTypes: [.image])
     var image: IntentFile
     
     @Parameter(title: "コピー元のアプリ")

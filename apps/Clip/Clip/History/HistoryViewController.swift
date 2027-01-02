@@ -791,7 +791,7 @@ private extension HistoryViewController
         self.expandedTop = max(self.expandedTop, self.view.safeAreaInsets.top)
         
         // 右上のボタンは、見出しが縮んでも動かないので、必ずその下に置く
-        let container: UIView = self.navigationController?.parent?.view ?? self.view
+        let container: UIView = self.navigationController?.parent?.view ?? self.tableView
         let headerBottom = LauncherLayout(size: container.bounds.size, insets: container.safeAreaInsets).headerBottom
         let height = max(self.expandedTop + 2, headerBottom) + CurrentClippingView.height + CurrentClippingView.spacing
         
