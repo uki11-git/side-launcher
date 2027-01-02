@@ -267,8 +267,10 @@ private extension String
 {
     func trimmingTrailingWhitespace() -> String
     {
+        // 目に見えない文字(幅のない空白、画像の代わりの文字など)が最後にあると、その手前の改行が残るので、一緒に取り除く
+        let removed = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FFFC}\u{200B}\u{2060}\u{FEFF}"))
         let scalars = self.unicodeScalars
-        guard let last = scalars.lastIndex(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }) else { return self }
+        guard let last = scalars.lastIndex(where: { !removed.contains($0) }) else { return self }
         return String(scalars[...last])
     }
 }
