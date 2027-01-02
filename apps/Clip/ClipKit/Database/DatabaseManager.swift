@@ -328,7 +328,8 @@ public extension DatabaseManager
     /// Used by `savePasteboard` and by the "Save Clipping" shortcut action, which receives its content from Shortcuts instead of reading the pasteboard.
     /// - Parameter copiedAt: コピーされた時刻が分かっているとき。nil なら、保存した時刻を使う
     /// - Parameter sourceApp: コピーしたときに開いていたアプリの名前が分かっているとき
-    func save(itemProvider: NSItemProvider, copiedAt: Date? = nil, sourceApp: String? = nil, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    /// - Parameter isRecopy: MyClip の中で、履歴の一部をコピーしたとき
+    func save(itemProvider: NSItemProvider, copiedAt: Date? = nil, sourceApp: String? = nil, isRecopy: Bool = false, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -353,23 +354,32 @@ public extension DatabaseManager
                     defer { DatabaseManager.saveLock.unlock() }
                     
                     let previousItem = try context.fetch(fetchRequest).first
-                    if let previousItem = previousItem
+                    var sameItem = previousItem.flatMap { pasteboardItem.hasSameContent(as: $0) ? $0 : nil }
+                    if sameItem == nil, let copiedAt = copiedAt
                     {
-                        guard !pasteboardItem.hasSameContent(as: previousItem) else {
-                            // アプリを先に開いて保存済みだったときは、そのときに分からなかったアプリ名だけを足す
-                            if let sourceApp = sourceApp, SourceAppStore.name(for: previousItem.date) == nil
-                            {
-                                SourceAppStore.set(sourceApp, for: previousItem.date)
-                                DispatchQueue.main.async {
-                                    NotificationCenter.default.post(name: SourceAppStore.didChangeNotification, object: nil)
-                                }
-                            }
-                            throw PasteboardError.duplicateItem
-                        }
+                        // 先にアプリを開いて保存済みの項目が、そのあと別の項目をコピーし直したために、一番上ではなくなっていることがある。
+                        // コピーされた時刻より新しい項目も、いくつか比べる
+                        fetchRequest.predicate = NSPredicate(format: "%K == NO AND %K >= %@", #keyPath(PasteboardItem.isMarkedForDeletion), #keyPath(PasteboardItem.date), copiedAt as NSDate)
+                        fetchRequest.fetchLimit = 10
+                        sameItem = try context.fetch(fetchRequest).first(where: { $0 != pasteboardItem && pasteboardItem.hasSameContent(as: $0) })
                     }
                     
-                    // 一覧は日時の順に並ぶので、直前の項目より古くなるときは使わない
-                    if let copiedAt = copiedAt, copiedAt > (previousItem?.date ?? .distantPast)
+                    if let sameItem = sameItem
+                    {
+                        // アプリを先に開いて保存済みだったときは、そのときに分からなかったアプリ名だけを足す
+                        if let sourceApp = sourceApp, SourceAppStore.name(for: sameItem.date) == nil
+                        {
+                            SourceAppStore.set(sourceApp, for: sameItem.date)
+                            DispatchQueue.main.async {
+                                NotificationCenter.default.post(name: SourceAppStore.didChangeNotification, object: nil)
+                            }
+                        }
+                        throw PasteboardError.duplicateItem
+                    }
+                    
+                    // 一覧は日時の順に並ぶので、直前の項目より古くなるときは使わない。
+                    // ただし、直前の項目が MyClip の中でコピーし直したものなら、それより前のコピーなので、その下に入れる
+                    if let copiedAt = copiedAt, copiedAt > (previousItem?.date ?? .distantPast) || previousItem?.date == DatabaseManager.lastRecopyDate
                     {
                         pasteboardItem.date = copiedAt
                     }
@@ -384,6 +394,11 @@ public extension DatabaseManager
                     
                     context.transactionAuthor = Bundle.main.bundleIdentifier
                     try context.save()
+                    
+                    if isRecopy
+                    {
+                        DatabaseManager.lastRecopyDate = pasteboardItem.date
+                    }
                     
                     let center = CFNotificationCenterGetDarwinNotifyCenter()
                     CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
@@ -408,10 +423,87 @@ public extension DatabaseManager
     }
 }
 
+// 自分用の追加: MyClip の中でコピーしたものを、一覧の一番上に出す
+public extension DatabaseManager
+{
+    /// 履歴からコピーし直した項目を、一番上へ移す。時刻はコピーし直した時刻にし、コピー元のアプリ名は保つ。
+    /// 一覧側の変更(削除の印など)を一緒に保存しないように、裏で別に保存する
+    func moveToTop(_ item: PasteboardItem)
+    {
+        let objectID = item.objectID
+        guard !objectID.isTemporaryID else { return }
+        
+        let context = self.persistentContainer.newBackgroundContext()
+        context.perform {
+            do
+            {
+                DatabaseManager.saveLock.lock()
+                defer { DatabaseManager.saveLock.unlock() }
+                
+                guard let item = try context.existingObject(with: objectID) as? PasteboardItem else { return }
+                
+                // 名前は日時と組で残しているので、新しい日時にも付けてから保存する
+                let oldDate = item.date
+                let newDate = try self.nextDate(in: context)
+                let sourceApp = SourceAppStore.name(for: oldDate)
+                if let sourceApp = sourceApp
+                {
+                    SourceAppStore.set(sourceApp, for: newDate)
+                }
+                
+                item.date = newDate
+                context.transactionAuthor = Bundle.main.bundleIdentifier
+                
+                do
+                {
+                    try context.save()
+                }
+                catch
+                {
+                    SourceAppStore.remove(for: newDate)
+                    throw error
+                }
+                
+                DatabaseManager.lastRecopyDate = newDate
+                SourceAppStore.remove(for: oldDate)
+                
+                let center = CFNotificationCenterGetDarwinNotifyCenter()
+                CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
+            }
+            catch
+            {
+                print("Failed to move pasteboard item to top.", error)
+            }
+        }
+    }
+    
+    /// 項目の一部だけをコピーしたとき、その一部を新しい項目として一番上に足す。アプリ名は元の項目から引き継ぐ
+    func savePart(_ itemProvider: NSItemProvider, of item: PasteboardItem)
+    {
+        let sourceApp = SourceAppStore.name(for: item.date)
+        self.save(itemProvider: itemProvider, sourceApp: sourceApp, isRecopy: true) { _ in }
+    }
+    
+    /// 一番上になる日時。今の時刻が、一番新しい項目より前(時計の補正など)なら、それより少しだけ後にする
+    private func nextDate(in context: NSManagedObjectContext) throws -> Date
+    {
+        let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+        fetchRequest.fetchLimit = 1
+        
+        let now = Date()
+        guard let latest = try context.fetch(fetchRequest).first?.date, latest >= now else { return now }
+        return latest.addingTimeInterval(0.001)
+    }
+}
+
 // 自分用の追加: 直前の項目と同じ内容かどうかの判定
 private extension DatabaseManager
 {
     static let saveLock = NSLock()
+    
+    /// MyClip の中で最後にコピーし直した項目の日時。saveLock の中で読み書きする
+    static var lastRecopyDate: Date?
 }
 
 private extension PasteboardItem
@@ -477,8 +569,23 @@ public enum SourceAppStore
         return (UserDefaults.shared.dictionary(forKey: self.key) as? [String: String])?[self.itemKey(date)]
     }
     
+    private static let lock = NSLock()
+    
+    static func remove(for date: Date)
+    {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        
+        guard var names = UserDefaults.shared.dictionary(forKey: self.key) as? [String: String] else { return }
+        guard names.removeValue(forKey: self.itemKey(date)) != nil else { return }
+        UserDefaults.shared.set(names, forKey: self.key)
+    }
+    
     static func set(_ name: String, for date: Date)
     {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        
         var names = UserDefaults.shared.dictionary(forKey: self.key) as? [String: String] ?? [:]
         names[self.itemKey(date)] = name
         

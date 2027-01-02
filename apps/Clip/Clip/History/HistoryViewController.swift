@@ -19,12 +19,24 @@ class HistoryViewController: UITableViewController
     
     private let _undoManager = UndoManager()
     
-    private var prototypeCell: ClippingTableViewCell!
+    /// 一覧の上に固定で出す「現在のクリップボード」と、その分だけ一覧を下げるための空き
+    private let currentView = CurrentClippingView()
+    private var currentViewHeight: NSLayoutConstraint!
+    private let currentViewSpacer = UIView()
+    /// 見出しが縮んでいないときの、見出しの下端。一覧を動かして見出しが縮んでも、上の面は動かさない
+    private var expandedTop: CGFloat = 0
+    private var layoutSize = CGSize.zero
+    
+    /// コピーした直後の約1.4秒だけ、上の面と行に「コピーしました」とチェックを出す
+    private var copiedItemID: NSManagedObjectID?
+    private var copyCount = 0
+    /// コピーした直後、一覧の並びが変わるまでの間に、上の面に出しておくもの
+    private var pendingCurrent: (itemID: NSManagedObjectID?, content: ClippingContent, app: String?, thumbnail: UIImage?, date: Date)?
+    private var isShowingCopied = false
     private var navigationBarMaskView: UIView!
     private var navigationBarGradientView: GradientView!
     
     private var didAddInitialLayoutConstraints = false
-    private var cachedHeights = [NSManagedObjectID: CGFloat]()
     
     private weak var selectedItem: PasteboardItem?
     private var updateTimer: Timer?
@@ -51,7 +63,7 @@ class HistoryViewController: UITableViewController
     }
     /// 履歴の時刻を、コピーした日時(秒まで)で出すか。false なら「3m」のような、今からどのくらい前か
     var showsCopyDate = true {
-        didSet { if self.isViewLoaded, self.showsCopyDate != oldValue { self.tableView.reloadData() } }
+        didSet { if self.isViewLoaded, self.showsCopyDate != oldValue { self.tableView.reloadData(); self.updateCurrentView() } }
     }
     private lazy var copyDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -61,7 +73,6 @@ class HistoryViewController: UITableViewController
     private let gradientViews = NSHashTable<GradientView>.weakObjects()
     private weak var placeholderView: RSTPlaceholderView?
     
-    private weak var copiedMessageView: UIView?
     private let copyFeedbackGenerator = UINotificationFeedbackGenerator()
     
     // 押してコピーするための受け取り役。行の選択(didSelectRowAt)に任せると、押している間に一覧が更新されたとき
@@ -72,6 +83,8 @@ class HistoryViewController: UITableViewController
     private var isMenuOpen = false
     private var menuCount = 0
     private var menuShownDate = Date.distantPast
+    /// 外側を押してメニューを閉じた時刻。同じ押し方で、抜き出しボタンが動かないようにする
+    private var menuClosedDate = Date.distantPast
     private lazy var copyTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleCopyTap(_:)))
         recognizer.delegate = self
@@ -119,16 +132,17 @@ class HistoryViewController: UITableViewController
         
         self.updateDataSource()
         
-        self.tableView.contentInset.top = 8
-        self.tableView.estimatedRowHeight = 90 // 0 だと、高さの自動計算が働かない
+        self.tableView.estimatedRowHeight = 57 // 0 だと、高さの自動計算が働かない
         
-        self.prototypeCell = ClippingTableViewCell.instantiate(with: ClippingTableViewCell.nib!)
-        self.tableView.register(ClippingTableViewCell.nib, forCellReuseIdentifier: RSTCellContentGenericCellIdentifier)
+        self.tableView.register(ClippingTableViewCell.self, forCellReuseIdentifier: RSTCellContentGenericCellIdentifier)
         
         // 自分用の変更: 保存先(Core Data)に「取り消し」の記録を任せない。
         // 任せると、前面に戻って一覧を読み直すときに、裏で変わった項目の控えを作ろうとして落ちることがあった(ビルド112)。
         // 削除の取り消しは setMarkedForDeletion で自分で記録する。
         DatabaseManager.shared.persistentContainer.viewContext.undoManager = nil
+        
+        self.addCurrentView()
+        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.historyDidChange(_:)), name: .NSManagedObjectContextObjectsDidChange, object: DatabaseManager.shared.persistentContainer.viewContext)
         
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -199,16 +213,11 @@ class HistoryViewController: UITableViewController
         self.resignFirstResponder()
     }
     
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator)
-    {
-        super.viewWillTransition(to: size, with: coordinator)
-        
-        self.cachedHeights.removeAll()
-    }
-    
     override func viewDidLayoutSubviews()
     {
         super.viewDidLayoutSubviews()
+        
+        self.layoutCurrentView()
         
         if #available(iOS 13.0, *) {}
         else
@@ -261,8 +270,7 @@ extension HistoryViewController
     {
         guard let item = self.selectedItem else { return }
         
-        UIPasteboard.general.copy(item)
-        self.showCopiedMessage()
+        self.copyItem(item)
     }
     
     @objc override func delete(_ sender: Any?)
@@ -321,103 +329,8 @@ private extension HistoryViewController
         
         let dataSource = RSTFetchedResultsTableViewPrefetchingDataSource<PasteboardItem, UIImage>(fetchRequest: fetchRequest, managedObjectContext: DatabaseManager.shared.persistentContainer.viewContext)
         dataSource.cellConfigurationHandler = { [weak self] (cell, item, indexPath) in
-            let cell = cell as! ClippingTableViewCell
-            cell.contentLabel.isHidden = false
-            cell.contentImageView.isHidden = true
-            cell.setBlackTheme(self?.isBlackTheme ?? false)
-            
-            // 自分用の追加: 選択中だけ、左の丸にチェックが入るようにする(背景は灰色にしない)
-            cell.selectionStyle = (self?.tableView.isEditing ?? false) ? .default : .none
-            if cell.multipleSelectionBackgroundView == nil
-            {
-                cell.multipleSelectionBackgroundView = UIView()
-            }
-            
-            self?.updateDate(for: cell, item: item)
-            
-            if let representation = item.preferredRepresentation
-            {
-                // 自分用の追加: コピーしたときに開いていたアプリが分かれば、種類の横に出す
-                let typeName = representation.type.localizedName
-                cell.titleLabel.text = SourceAppStore.name(for: item.date).map { "\(typeName)・\(SourceAppName.display($0))" } ?? typeName
-                
-                switch representation.type
-                {
-                case .text:
-                    // 自分用の追加: 中身が空や、目に見えない文字だけのときは、何が入っているかを表示する(原因調査用)
-                    let string = representation.stringValue ?? ""
-                    if string.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.contains(where: { $0.properties.generalCategory != .format && $0.value != 0xFFFC && $0.value != 0xFFFD })
-                    {
-                        cell.contentLabel.text = string
-                    }
-                    else
-                    {
-                        let codes = string.unicodeScalars.prefix(6).map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
-                        cell.contentLabel.text = "(表示できる文字なし: \(string.unicodeScalars.count)文字 \(codes))"
-                    }
-                case .attributedText:
-                    // 自分用の追加: 書式付きの文字を表示用に変換できなかったときは、同じ項目の書式なしの文字を出す。
-                    // それも無ければ、何が入っているかを表示する(原因調査用)
-                    if let string = representation.attributedStringValue?.string, !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    {
-                        cell.contentLabel.text = string
-                    }
-                    else if let plain = item.representations.first(where: { $0.type == .text })?.stringValue, !plain.isEmpty
-                    {
-                        cell.contentLabel.text = plain
-                    }
-                    else
-                    {
-                        cell.contentLabel.text = "(書式付きの文字を表示できません: \(representation.uti))"
-                    }
-                case .url: cell.contentLabel.text = representation.urlValue?.absoluteString
-                case .image:
-                    cell.contentLabel.isHidden = true
-                    cell.contentImageView.isHidden = false
-                    cell.contentImageView.isIndicatingActivity = true
-                }
-            }
-            else
-            {
-                cell.titleLabel.text = NSLocalizedString("Unknown", comment: "")
-                cell.contentLabel.isHidden = true
-            }
-            
-            if indexPath.row < UserDefaults.shared.historyLimit.rawValue
-            {
-                cell.bottomConstraint.isActive = true
-            }
-            else
-            {
-                // Make it not active so we can collapse the cell to a height of 0 without auto layout errors.
-                cell.bottomConstraint.isActive = false
-            }
-        }
-        
-        dataSource.prefetchHandler = { (item, indexPath, completionHandler) in
-            guard let representation = item.preferredRepresentation, representation.type == .image else { return nil }
-            
-            return RSTBlockOperation() { (operation) in
-                guard let image = representation.imageValue?.resizing(toFill: CGSize(width: 500, height: 500)) else { return completionHandler(nil, nil) }
-                completionHandler(image, nil)
-            }
-        }
-        
-        dataSource.prefetchCompletionHandler = { (cell, image, indexPath, error) in
-            DispatchQueue.main.async {
-                let cell = cell as! ClippingTableViewCell
-
-                if let image = image
-                {
-                    cell.contentImageView.image = image
-                }
-                else
-                {
-                    cell.contentImageView.image = nil
-                }
-
-                cell.contentImageView.isIndicatingActivity = false
-            }
+            guard let self = self else { return }
+            self.configure(cell as! ClippingTableViewCell, item: item)
         }
         
         let placeholderView = RSTPlaceholderView()
@@ -442,9 +355,14 @@ private extension HistoryViewController
         return gradientView
     }
     
+    var theme: ClippingTheme
+    {
+        return self.isBlackTheme ? .dark : .light
+    }
+    
     var backgroundColors: [UIColor]
     {
-        return self.isBlackTheme ? [.black, .black] : [.clipLightPink, .clipTiffany]
+        return self.isBlackTheme ? [.black, .black] : [self.theme.background, self.theme.background]
     }
     
     /// 自分用の追加: 画面の色(ティファニーブルーか黒)を、背景・見出し・行に反映する
@@ -461,6 +379,7 @@ private extension HistoryViewController
         
         self.applyNavigationBarColors()
         self.tableView.reloadData()
+        self.updateCurrentView()
         self.setNeedsStatusBarAppearanceUpdate()
     }
     
@@ -481,7 +400,7 @@ private extension HistoryViewController
         
         let standardAppearance = navigationBar.standardAppearance
         standardAppearance.configureWithOpaqueBackground()
-        standardAppearance.backgroundColor = self.isBlackTheme ? .black : .clipLightPink
+        standardAppearance.backgroundColor = self.theme.background
         standardAppearance.titleTextAttributes = attributes
         standardAppearance.largeTitleTextAttributes = largeAttributes
         standardAppearance.shadowImage = nil
@@ -504,26 +423,56 @@ private extension HistoryViewController
         self.tableView.dataSource = self.dataSource
         self.tableView.prefetchDataSource = self.dataSource
         self.tableView.reloadData()
+        self.updateCurrentView()
         
         self.startUpdating()
     }
     
-    func updateDate(for cell: ClippingTableViewCell, item: PasteboardItem)
+    /// 右に出す時刻。今日なら時刻だけ、それより前は日付も、今年でなければ年も出す
+    func dateText(for date: Date) -> String?
     {
         if self.showsCopyDate
         {
-            // 今年でなければ、年も出す
-            let isThisYear = Calendar.current.isDate(item.date, equalTo: Date(), toGranularity: .year)
-            self.copyDateFormatter.dateFormat = isThisYear ? "M/d HH:mm:ss" : "yyyy/M/d HH:mm:ss"
-            cell.dateLabel.text = self.copyDateFormatter.string(from: item.date)
+            let calendar = Calendar.current
+            if calendar.isDateInToday(date)
+            {
+                self.copyDateFormatter.dateFormat = "HH:mm:ss"
+            }
+            else
+            {
+                let isThisYear = calendar.isDate(date, equalTo: Date(), toGranularity: .year)
+                self.copyDateFormatter.dateFormat = isThisYear ? "M/d HH:mm:ss" : "yyyy/M/d HH:mm:ss"
+            }
+            return self.copyDateFormatter.string(from: date)
         }
-        else if Date().timeIntervalSince(item.date) < 2
-        {
-            cell.dateLabel.text = NSLocalizedString("now", comment: "")
+        
+        if Date().timeIntervalSince(date) < 2 { return NSLocalizedString("now", comment: "") }
+        return self.dateComponentsFormatter.string(from: date, to: Date())
+    }
+    
+    func sourceApp(for item: PasteboardItem) -> String?
+    {
+        return SourceAppStore.name(for: item.date).map { SourceAppName.display($0) }
+    }
+    
+    func configure(_ cell: ClippingTableViewCell, item: PasteboardItem)
+    {
+        let content = ClippingContent.content(for: item)
+        let itemID = item.objectID
+        let thumbnail = content.kind == .image ? ClippingThumbnails.cached(for: item) : nil
+        
+        cell.configure(itemID: itemID, content: content, thumbnail: thumbnail, date: self.dateText(for: item.date), app: self.sourceApp(for: item),
+                       isCopied: self.copiedItemID == itemID, isSelecting: self.tableView.isEditing, theme: self.theme) { [weak self, weak item] (part) in
+            guard let self = self, let item = item else { return }
+            self.copyPart(part, of: item)
         }
-        else
+        
+        if content.kind == .image, thumbnail == nil
         {
-            cell.dateLabel.text = self.dateComponentsFormatter.string(from: item.date, to: Date())
+            ClippingThumbnails.load(for: item) { [weak cell] (image) in
+                guard let cell = cell, cell.itemID == AnyHashable(itemID) else { return }
+                cell.setThumbnail(image)
+            }
         }
     }
     
@@ -534,7 +483,7 @@ private extension HistoryViewController
         let item = self.dataSource.item(at: indexPath)
         self.selectedItem = item
         
-        let targetRect = cell.clippingView.frame
+        let targetRect = cell.contentView.frame
         
         self.becomeFirstResponder()
         
@@ -558,7 +507,12 @@ private extension HistoryViewController
                 guard let cell = self.tableView.cellForRow(at: indexPath) as? ClippingTableViewCell else { continue }
                 
                 let item = self.dataSource.item(at: indexPath)
-                self.updateDate(for: cell, item: item)
+                cell.setDate(self.dateText(for: item.date))
+            }
+            
+            if let date = self.currentDate
+            {
+                self.currentView.setDate(self.dateText(for: date))
             }
         }
     }
@@ -627,8 +581,17 @@ private extension HistoryViewController
     @objc func sourceAppDidChange(_ notification: Notification)
     {
         // 選択中に読み直すと、選んだものが外れるので、次に開いたときに任せる
+        self.updateCurrentView()
         guard !self.tableView.isEditing else { return }
         self.tableView.reloadData()
+    }
+    
+    @objc func historyDidChange(_ notification: Notification)
+    {
+        // 一覧の並びが変わり終わってから、上の面に反映する
+        DispatchQueue.main.async { [weak self] in
+            self?.updateCurrentView()
+        }
     }
     
     @objc func menuDidHide(_ notification: Notification)
@@ -651,8 +614,8 @@ private extension HistoryViewController
         // 中身が空のまま・低い行の高さのまま・「No Clippings」が重なったまま表示されることがある。
         // 前面に戻るたびに、保存先から読み直して、行の高さも計算し直す。
         DatabaseManager.shared.persistentContainer.viewContext.refreshAllObjects()
-        self.cachedHeights.removeAll()
         self.tableView.reloadData()
+        self.updateCurrentView()
     }
     
     @IBAction func unwindToHistoryViewController(_ segue: UIStoryboardSegue)
@@ -699,11 +662,37 @@ private extension HistoryViewController
 {
     func copyItem(_ item: PasteboardItem)
     {
-        // 初回はクリップボードへの書き込みに時間がかかることがあるので、先に札を出す
-        self.showCopiedMessage()
-        self.copyFeedbackGenerator.notificationOccurred(.success)
+        // 初回はクリップボードへの書き込みに時間がかかることがあるので、先に画面へ出す
+        self.showCopied(itemID: item.objectID, content: ClippingContent.content(for: item), app: self.sourceApp(for: item), thumbnail: ClippingThumbnails.cached(for: item))
         
         UIPasteboard.general.copy(item)
+        DatabaseManager.shared.moveToTop(item)
+    }
+    
+    /// 文章の中の一部だけをコピーする。元の文章は動かさず、その一部を新しい行として一番上に足す
+    func copyPart(_ part: ClippingContent.Part, of item: PasteboardItem)
+    {
+        // 長押しのメニューが出ているときは、メニューを閉じるだけにする
+        if self.isMenuOpen
+        {
+            self.isMenuOpen = false
+            UIMenuController.shared.setMenuVisible(false, animated: true)
+            return
+        }
+        guard Date().timeIntervalSince(self.menuClosedDate) > 0.6 else { return }
+        guard !self.tableView.isEditing, !item.isDeleted, item.managedObjectContext != nil else { return }
+        
+        self.showCopied(itemID: nil, content: ClippingContent.text(part.text), app: self.sourceApp(for: item), thumbnail: nil)
+        
+        var url: URL?
+        if part.kind == .link, let partURL = URL(string: part.text), ["http", "https"].contains(partURL.scheme?.lowercased() ?? "")
+        {
+            url = partURL
+        }
+        UIPasteboard.general.copyPart(part.text, url: url)
+        
+        let itemProvider = url.map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider(object: part.text as NSString)
+        DatabaseManager.shared.savePart(itemProvider, of: item)
     }
     
     @objc func handleCopyTap(_ gestureRecognizer: UITapGestureRecognizer)
@@ -715,54 +704,155 @@ private extension HistoryViewController
         self.copyItem(item)
     }
     
-    /// 一覧の中央(右端の時計やボタンの列を除いた範囲の中央)に「コピーしました」の札を1秒ほど出す。自動で消え、出ている間も下の一覧を操作できる。
-    func showCopiedMessage()
+    /// コピーしたことを、上の面のラベルとアイコン、行のチェックで約1.4秒知らせる
+    func showCopied(itemID: NSManagedObjectID?, content: ClippingContent, app: String?, thumbnail: UIImage?)
     {
-        guard let container = self.navigationController?.view else { return }
+        self.copyFeedbackGenerator.notificationOccurred(.success)
         
-        self.copiedMessageView?.removeFromSuperview() // 続けて押したときは、出し直す
+        self.copyCount += 1
+        let count = self.copyCount
+        self.copiedItemID = itemID
+        self.isShowingCopied = true
+        self.pendingCurrent = (itemID, content, app, thumbnail, Date())
+        self.updateCurrentView()
+        self.updateCopiedMarks()
         
-        let imageView = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold)))
-        imageView.tintColor = self.isBlackTheme ? .black : .white
-        
-        let label = UILabel()
-        label.text = "コピーしました"
-        label.font = .systemFont(ofSize: 18, weight: .semibold)
-        label.textColor = self.isBlackTheme ? .black : .white
-        
-        let stackView = UIStackView(arrangedSubviews: [imageView, label])
-        stackView.axis = .vertical
-        stackView.alignment = .center
-        stackView.spacing = 10
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        
-        let messageView = UIView()
-        messageView.backgroundColor = self.isBlackTheme ? .clipTiffany : .clipInk
-        messageView.layer.cornerRadius = 18
-        messageView.isUserInteractionEnabled = false
-        messageView.translatesAutoresizingMaskIntoConstraints = false
-        messageView.addSubview(stackView)
-        container.addSubview(messageView)
-        self.copiedMessageView = messageView
-        
-        NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: messageView.topAnchor, constant: 22),
-            stackView.bottomAnchor.constraint(equalTo: messageView.bottomAnchor, constant: -22),
-            stackView.leadingAnchor.constraint(equalTo: messageView.leadingAnchor, constant: 30),
-            stackView.trailingAnchor.constraint(equalTo: messageView.trailingAnchor, constant: -30),
-            messageView.centerXAnchor.constraint(equalTo: container.safeAreaLayoutGuide.centerXAnchor),
-            messageView.centerYAnchor.constraint(equalTo: container.centerYAnchor)
-        ])
-        
-        // この後の処理に時間がかかっても札が見えるように、すぐ画面に出す
-        container.layoutIfNeeded()
+        // この後の処理に時間がかかっても見えるように、すぐ画面に出す
+        self.currentView.layoutIfNeeded()
         CATransaction.flush()
         
         UIAccessibility.post(notification: .announcement, argument: "コピーしました")
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak messageView] in
-            UIView.animate(withDuration: 0.25, animations: { messageView?.alpha = 0 }) { _ in
-                messageView?.removeFromSuperview()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+            guard let self = self, self.copyCount == count else { return } // 続けて押したときは、後の分に任せる
+            self.copiedItemID = nil
+            self.isShowingCopied = false
+            self.pendingCurrent = nil
+            self.updateCurrentView()
+            self.updateCopiedMarks()
+        }
+    }
+    
+    func updateCopiedMarks()
+    {
+        for case let cell as ClippingTableViewCell in self.tableView.visibleCells
+        {
+            guard let indexPath = self.tableView.indexPath(for: cell), let item = self.item(at: indexPath) else { continue }
+            cell.setCopied(self.copiedItemID == item.objectID, kind: ClippingContent.content(for: item).kind, theme: self.theme)
+        }
+    }
+    
+    /// 一覧の並びが変わっている途中でも、範囲の外を読まないようにする
+    func item(at indexPath: IndexPath) -> PasteboardItem?
+    {
+        guard let items = self.dataSource.fetchedResultsController.fetchedObjects, items.indices.contains(indexPath.row) else { return nil }
+        return items[indexPath.row]
+    }
+    
+    // MARK: 現在のクリップボード
+    
+    var currentDate: Date?
+    {
+        return self.pendingCurrent?.date ?? self.latestItem?.date
+    }
+    
+    /// 一番新しい項目
+    var latestItem: PasteboardItem?
+    {
+        return self.dataSource?.fetchedResultsController.fetchedObjects?.first(where: { !$0.isMarkedForDeletion && !$0.isDeleted })
+    }
+    
+    func addCurrentView()
+    {
+        // 一覧と一緒に動かないように、表の枠のほうに合わせて置く
+        self.currentView.translatesAutoresizingMaskIntoConstraints = false
+        self.currentView.layer.zPosition = 10
+        self.currentView.isHidden = true
+        self.tableView.addSubview(self.currentView)
+        
+        self.currentViewHeight = self.currentView.heightAnchor.constraint(equalToConstant: 152)
+        NSLayoutConstraint.activate([
+            self.currentView.topAnchor.constraint(equalTo: self.tableView.frameLayoutGuide.topAnchor),
+            self.currentView.leadingAnchor.constraint(equalTo: self.tableView.frameLayoutGuide.leadingAnchor),
+            self.currentView.trailingAnchor.constraint(equalTo: self.tableView.frameLayoutGuide.trailingAnchor),
+            self.currentViewHeight
+        ])
+    }
+    
+    /// 上の面の位置を、見出しと右上のボタンのすぐ下に合わせ、一覧をその下から始める
+    func layoutCurrentView()
+    {
+        let size = self.view.bounds.size
+        if size != self.layoutSize
+        {
+            self.layoutSize = size
+            self.expandedTop = 0
+        }
+        self.expandedTop = max(self.expandedTop, self.view.safeAreaInsets.top)
+        
+        // 右上のボタンは、見出しが縮んでも動かないので、必ずその下に置く
+        let container: UIView = self.navigationController?.parent?.view ?? self.view
+        let headerBottom = LauncherLayout(size: container.bounds.size, insets: container.safeAreaInsets).headerBottom
+        let height = max(self.expandedTop + 2, headerBottom) + CurrentClippingView.height + CurrentClippingView.spacing
+        
+        if self.currentViewHeight.constant != height
+        {
+            self.currentViewHeight.constant = height
+        }
+        self.currentView.setSideInsets(self.view.safeAreaInsets)
+        
+        let spacing = max(0, height - self.expandedTop)
+        if self.tableView.tableHeaderView == nil || abs(self.currentViewSpacer.frame.height - spacing) > 0.5
+        {
+            self.currentViewSpacer.isUserInteractionEnabled = false
+            self.currentViewSpacer.frame = CGRect(x: 0, y: 0, width: size.width, height: spacing)
+            self.tableView.tableHeaderView = self.currentViewSpacer // 高さを変えたときは、入れ直さないと反映されない
+        }
+        
+        // 表はあとから行を足すので、上の面の手前に来た行があれば、順番を直す(下に隠れた行のボタンを押さないように)
+        let subviews = self.tableView.subviews
+        if let index = subviews.firstIndex(of: self.currentView), subviews[(index + 1)...].contains(where: { $0 is UITableViewCell })
+        {
+            self.tableView.bringSubviewToFront(self.currentView)
+        }
+        
+        // 一覧を初めて読み込んだあとに、上の面も出す
+        if self.currentView.isHidden, self.latestItem != nil
+        {
+            self.updateCurrentView()
+        }
+    }
+    
+    func updateCurrentView()
+    {
+        guard self.isViewLoaded else { return }
+        
+        if let pending = self.pendingCurrent
+        {
+            self.currentView.isHidden = false
+            self.currentView.configure(itemID: pending.itemID.map { AnyHashable($0) } ?? AnyHashable(self.copyCount), content: pending.content, thumbnail: pending.thumbnail,
+                                       date: self.dateText(for: pending.date), app: pending.app, isCopied: self.isShowingCopied, theme: self.theme)
+            return
+        }
+        
+        guard let item = self.latestItem else
+        {
+            self.currentView.isHidden = true
+            return
+        }
+        
+        let content = ClippingContent.content(for: item)
+        let itemID = AnyHashable(item.objectID)
+        let thumbnail = content.kind == .image ? ClippingThumbnails.cached(for: item) : nil
+        self.currentView.isHidden = false
+        self.currentView.configure(itemID: itemID, content: content, thumbnail: thumbnail, date: self.dateText(for: item.date), app: self.sourceApp(for: item),
+                                   isCopied: false, theme: self.theme)
+        
+        if content.kind == .image, thumbnail == nil
+        {
+            ClippingThumbnails.load(for: item) { [weak self] (image) in
+                guard let self = self, self.currentView.itemID == itemID else { return }
+                self.currentView.setThumbnail(image)
             }
         }
     }
@@ -791,7 +881,6 @@ private extension HistoryViewController
     {
         self.tableView.setEditing(selecting, animated: true)
         self.applyNavigationBarColors()
-        self.cachedHeights.removeAll()
         self.tableView.reloadData()
         self.updateBarButtons()
     }
@@ -844,7 +933,7 @@ private extension HistoryViewController
     /// 長押しで、これまでのメニュー(Copy・Delete・Share)を出す
     @objc func handleLongPress(_ gestureRecognizer: UILongPressGestureRecognizer)
     {
-        guard gestureRecognizer.state == .began, !self.tableView.isEditing else { return }
+        guard gestureRecognizer.state == .began, !self.tableView.isEditing, !self.isInCurrentView(gestureRecognizer.location(in: self.currentView)) else { return }
         
         let point = gestureRecognizer.location(in: self.tableView)
         guard let indexPath = self.tableView.indexPathForRow(at: point) else { return }
@@ -879,6 +968,26 @@ extension HistoryViewController
     }
 }
 
+private extension HistoryViewController
+{
+    /// 上の面の下に隠れている行に、押したことを渡さないための判定
+    func isInCurrentView(_ point: CGPoint) -> Bool
+    {
+        return !self.currentView.isHidden && self.currentView.bounds.contains(point)
+    }
+    
+    func isInButton(_ view: UIView?) -> Bool
+    {
+        var view = view
+        while let current = view, current !== self.tableView
+        {
+            if current is UIControl { return true }
+            view = current.superview
+        }
+        return false
+    }
+}
+
 extension HistoryViewController: UIPopoverPresentationControllerDelegate
 {
     func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle
@@ -900,10 +1009,14 @@ extension HistoryViewController: UIGestureRecognizerDelegate
             if self.isMenuOpen
             {
                 self.isMenuOpen = false
+                self.menuClosedDate = Date()
                 UIMenuController.shared.setMenuVisible(false, animated: true)
                 // 受け取ったうえで、何もコピーしない(pressedItem が空なので)。ほかの処理にも、このタップを渡さない
                 return true
             }
+            
+            // 上の面と、抜き出しボタンを押したときは、行全体をコピーしない
+            guard !self.isInCurrentView(touch.location(in: self.currentView)), !self.isInButton(touch.view) else { return false }
             
             // 選択中と、動いている一覧を止めるために触れたときは、コピーしない
             guard !self.tableView.isEditing, !self.tableView.isDecelerating,

@@ -17,6 +17,15 @@ public extension UIPasteboard
         
         self.setItems([representations], options: [:])
     }
+    
+    /// 履歴の一部だけをコピーする。MyClip の中からのコピーだと分かる印も付ける
+    func copyPart(_ text: String, url: URL?)
+    {
+        var representations: [String: Any] = ["public.utf8-plain-text": text, UTI.clipping: [:]]
+        representations["public.url"] = url
+        
+        self.setItems([representations], options: [:])
+    }
 }
 
 public extension PasteboardItem

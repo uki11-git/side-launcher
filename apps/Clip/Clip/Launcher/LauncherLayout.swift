@@ -57,6 +57,9 @@ struct LauncherLayout: Equatable {
     /// 見出し「MyClip」の上下の中心。実機のスクリーンショットから測った(閉じた状態は 48、開いた縦向きは 82 + 25)
     private var headerY: CGFloat { hasRail ? 48 : max(48, insets.top + 25) }
 
+    /// 右上のボタンの下端に、少し空きを足した位置。「現在のクリップボード」はここより下に置く
+    var headerBottom: CGFloat { headerY + 36 }
+
     /// 右から数えた丸(0: 設定か完了、1: 選択かごみ箱)
     func header(_ index: Int) -> CGRect {
         CGRect(x: listRight - 44 - 52 * CGFloat(index), y: headerY - 22, width: 44, height: 44)
