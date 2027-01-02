@@ -164,9 +164,14 @@ struct SaveClippingIntent: AppIntent
     @Parameter(title: "コピー元のアプリ")
     var sourceApp: String?
     
+    /// 名前が空で渡ってくるアプリがあるので、ID も受け取る
+    @Parameter(title: "コピー元のアプリのID")
+    var sourceAppID: String?
+    
     static var parameterSummary: some ParameterSummary {
         Summary("\(\.$content) を MyClip に保存") {
             \.$sourceApp
+            \.$sourceAppID
         }
     }
     
@@ -181,8 +186,9 @@ struct SaveClippingIntent: AppIntent
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
         
-        let appName = self.sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sourceApp = (appName?.isEmpty ?? true) ? nil : appName
+        let appName = self.sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let appID = self.sourceAppID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sourceApp = SourceAppName.resolve(name: appName, bundleID: appID)
         
         let copy = await MainActor.run { SaveTimingLog.takeCopy() }
         
@@ -215,16 +221,37 @@ struct SaveClippingIntent: AppIntent
         
         // 保存できた回数を数える。アプリを開いたときに読み直して「○○からペースト」と出るのを防ぐ
         await MainActor.run {
-            DatabaseManager.shared.didSaveFromShortcut()
+            DatabaseManager.shared.didSaveFromShortcut(copiedAt: copy?.date)
             
             if let copy = copy
             {
                 SaveTimingLog.add(.init(copiedAt: copy.date, waiting: max(0, startDate.timeIntervalSince(copy.date)),
-                                        saving: Date().timeIntervalSince(startDate), copies: copy.count, isSaved: isSaved))
+                                        saving: Date().timeIntervalSince(startDate), copies: copy.count, isSaved: isSaved,
+                                        appName: appName, appID: appID))
             }
         }
         
         return .result()
+    }
+}
+
+/// ショートカットから受け取った名前と ID から、表示するアプリ名を決める
+enum SourceAppName
+{
+    /// 名前が空で渡ってくると分かっているアプリ
+    private static let knownNames = ["com.readdle.smartemail": "Spark"]
+    
+    static func resolve(name: String, bundleID: String) -> String?
+    {
+        if !name.isEmpty { return name }
+        guard !bundleID.isEmpty else { return nil }
+        if let known = self.knownNames[bundleID] { return known }
+        
+        // 設定の「追加できるアプリ」にあるもの
+        if let preset = LauncherStore.presets.first(where: { $0.bundleID == bundleID }) { return preset.title }
+        
+        // 分からなければ、ID の最後の部分(com.example.app なら app)
+        return bundleID.components(separatedBy: ".").last(where: { !$0.isEmpty })
     }
 }
 

@@ -220,6 +220,7 @@ public extension DatabaseManager
 {
     private static let checkedChangeCountKey = "checkedPasteboardChangeCount"
     private static let checkedBootTimeKey = "checkedPasteboardBootTime"
+    private static let checkedDateKey = "checkedPasteboardDate"
     private static let shortcutSaveCountKey = "pasteboardShortcutSaveCount"
     
     /// iPhone が起動した時刻(1970年からの秒)。取れなければ nil
@@ -263,8 +264,17 @@ public extension DatabaseManager
     
     /// ショートカット経由で保存できたときに呼ぶ。
     /// 裏にいる間は changeCount を正しく受け取れないようなので、ここでは回数だけを数え、画面を開いたときに突き合わせる。
-    func didSaveFromShortcut()
+    /// - Parameter copiedAt: 保存した中身がコピーされた時刻。アプリを開いて確かめ終わった分が、あとから届いたときは数えない
+    ///   (数えると、コピーの回数と合わなくなり、次に開いたときに余計に読み直してしまう)
+    func didSaveFromShortcut(copiedAt: Date? = nil)
     {
+        if let copiedAt = copiedAt,
+           let checkedDate = UserDefaults.shared.object(forKey: DatabaseManager.checkedDateKey) as? Date,
+           copiedAt <= checkedDate
+        {
+            return
+        }
+        
         UserDefaults.shared.set(self.shortcutSaveCount + 1, forKey: DatabaseManager.shortcutSaveCountKey)
     }
     
@@ -272,6 +282,7 @@ public extension DatabaseManager
     {
         UserDefaults.shared.set(changeCount, forKey: DatabaseManager.checkedChangeCountKey)
         UserDefaults.shared.set(DatabaseManager.bootTime, forKey: DatabaseManager.checkedBootTimeKey)
+        UserDefaults.shared.set(Date(), forKey: DatabaseManager.checkedDateKey)
         UserDefaults.shared.set(0, forKey: DatabaseManager.shortcutSaveCountKey)
     }
 }
@@ -345,6 +356,14 @@ public extension DatabaseManager
                     if let previousItem = previousItem
                     {
                         guard !pasteboardItem.hasSameContent(as: previousItem) else {
+                            // アプリを先に開いて保存済みだったときは、そのときに分からなかったアプリ名だけを足す
+                            if let sourceApp = sourceApp, SourceAppStore.name(for: previousItem.date) == nil
+                            {
+                                SourceAppStore.set(sourceApp, for: previousItem.date)
+                                DispatchQueue.main.async {
+                                    NotificationCenter.default.post(name: SourceAppStore.didChangeNotification, object: nil)
+                                }
+                            }
                             throw PasteboardError.duplicateItem
                         }
                     }
@@ -442,6 +461,9 @@ private extension PasteboardItem
 /// 履歴を開けなくなるおそれがあるので、保存先の形は変えずに、項目の日時と組にして別に残す。
 public enum SourceAppStore
 {
+    /// すでに一覧に出ている項目に、あとからアプリ名が付いた
+    public static let didChangeNotification = Notification.Name("SourceAppStoreDidChange")
+    
     private static let key = "clippingSourceApps"
     private static let limit = 500
     

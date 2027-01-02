@@ -133,6 +133,7 @@ class HistoryViewController: UITableViewController
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         
+        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.sourceAppDidChange(_:)), name: SourceAppStore.didChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.menuDidHide(_:)), name: UIMenuController.didHideMenuNotification, object: nil)
         
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
@@ -621,6 +622,13 @@ private extension HistoryViewController
         self.undoManager?.removeAllActions()
         
         self.stopUpdating()
+    }
+    
+    @objc func sourceAppDidChange(_ notification: Notification)
+    {
+        // 選択中に読み直すと、選んだものが外れるので、次に開いたときに任せる
+        guard !self.tableView.isEditing else { return }
+        self.tableView.reloadData()
     }
     
     @objc func menuDidHide(_ notification: Notification)

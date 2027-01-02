@@ -299,8 +299,13 @@ struct SaveTimingView: View {
                     .font(.footnote)
                     .foregroundStyle(.orange)
             }
+            if let name = entry.appName, let id = entry.appID {
+                Text("アプリ: \(name.isEmpty ? "名前なし" : name)(\(id.isEmpty ? "IDなし" : id))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             if !entry.isSaved {
-                Text("直前と同じ内容なので、保存していません")
+                Text("直前と同じ内容(または、先にMyClipを開いて保存済み)なので、追加していません")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
