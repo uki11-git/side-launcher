@@ -12,31 +12,22 @@ struct LauncherItem: Codable, Identifiable, Equatable {
 
 /// 列の見た目。設定で切り替える
 enum LauncherDesign: String, CaseIterable, Identifiable {
-    case capsule, magnify, dial, drawer
+    case magnify, capsule
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .magnify: return "丸の列"
         case .capsule: return "カプセル"
-        case .magnify: return "なぞると大きくなる列"
-        case .dial: return "ダイヤル"
-        case .drawer: return "列と引き出し"
         }
     }
 
     var symbol: String {
         switch self {
+        case .magnify: return "circle.circle"
         case .capsule: return "capsule.portrait"
-        case .magnify: return "plus.magnifyingglass"
-        case .dial: return "dial.medium"
-        case .drawer: return "square.grid.2x2"
         }
-    }
-
-    /// 並びの先頭から、いくつ出すか
-    var capacity: Int {
-        self == .drawer ? LauncherStore.maxItems : 7
     }
 }
 
@@ -61,7 +52,9 @@ enum ClipTheme: String, CaseIterable, Identifiable {
 final class LauncherStore: ObservableObject {
     static let shared = LauncherStore()
 
-    /// 列に出す5個と、引き出しの12個
+    /// 列に出す数
+    static let fullColumnCount = 7
+    /// 引き出しを使うとき、列に出す5個と、引き出しの12個
     static let columnCount = 5
     static let maxItems = 17
 
@@ -84,29 +77,33 @@ final class LauncherStore: ObservableObject {
         didSet { Self.defaults.set(theme.rawValue, forKey: "clipTheme") }
     }
 
-    /// ダイヤル: 輪を止めたまま、なぞって選ぶか
-    @Published var dialSlide: Bool {
-        didSet { Self.defaults.set(dialSlide, forKey: "dialSlide") }
-    }
-
-    /// ダイヤル: 指を離したらすぐ開くか
-    @Published var dialOpensOnLift: Bool {
-        didSet { Self.defaults.set(dialOpensOnLift, forKey: "dialOpensOnLift") }
+    /// カプセル: 一番下に引き出しのボタンを置き、残りのアプリを入れるか
+    @Published var usesDrawer: Bool {
+        didSet { Self.defaults.set(usesDrawer, forKey: "capsuleDrawer") }
     }
 
     private init() {
         let saved = Self.defaults.data(forKey: Self.itemsKey).flatMap { try? JSONDecoder().decode([LauncherItem].self, from: $0) }
         items = saved.map { Array($0.prefix(Self.maxItems)) } ?? Self.firstItems
-        design = Self.defaults.string(forKey: "launcherDesign").flatMap(LauncherDesign.init(rawValue:)) ?? .magnify
+        // 版 1.5.5 までのデザイン: 「列と引き出し」(drawer)は、引き出しのあるカプセルに、
+        // 「カプセル」は、引き出しのないカプセルに、「ダイヤル」は、丸の列に引き継ぐ
+        let savedDesign = Self.defaults.string(forKey: "launcherDesign")
+        design = savedDesign == "drawer" ? .capsule : savedDesign.flatMap(LauncherDesign.init(rawValue:)) ?? .magnify
+        usesDrawer = Self.defaults.object(forKey: "capsuleDrawer") as? Bool ?? (savedDesign != "capsule")
         theme = Self.defaults.string(forKey: "clipTheme").flatMap(ClipTheme.init(rawValue:)) ?? .black
-        dialSlide = Self.defaults.bool(forKey: "dialSlide")
-        dialOpensOnLift = Self.defaults.object(forKey: "dialOpensOnLift") as? Bool ?? true
+        // didSet は init の中では呼ばれないので、引き継いだ結果をここで残す
+        Self.defaults.set(design.rawValue, forKey: "launcherDesign")
+        Self.defaults.set(usesDrawer, forKey: "capsuleDrawer")
     }
 
     var isFull: Bool { items.count >= Self.maxItems }
 
+    /// カプセルの引き出しを、今使っているか
+    var showsDrawer: Bool { design == .capsule && usesDrawer }
+    /// 並びの先頭から、いくつ出すか
+    var capacity: Int { showsDrawer ? Self.maxItems : Self.fullColumnCount }
     /// 今のデザインで出すアプリ
-    var shown: [LauncherItem] { Array(items.prefix(design.capacity)) }
+    var shown: [LauncherItem] { Array(items.prefix(capacity)) }
 
     func add(_ item: LauncherItem) {
         guard !isFull else { return }

@@ -8,7 +8,7 @@ final class LauncherState: ObservableObject {
     /// Clip で履歴を選んでいる間は、列を隠し、右上のボタンを選択用のものに替える
     @Published var isSelecting = false
     @Published var selectedCount = 0
-    /// ダイヤルか引き出しが開いているか
+    /// 引き出しが開いているか
     @Published var isOpen = false
     @Published var showSettings = false
 }
@@ -64,18 +64,14 @@ struct LauncherOverlay: View {
         let layout = state.layout
         let items = store.shown
         switch store.design {
-        case .capsule:
-            CapsuleDesign(layout: layout, items: items, theme: store.theme, open: open)
         case .magnify:
-            MagnifyDesign(layout: layout, items: items, theme: store.theme, open: open)
-        case .dial:
-            if !items.isEmpty {
-                DialLauncher(layout: layout, items: items, theme: store.theme, slide: store.dialSlide,
-                             openOnLift: store.dialOpensOnLift, isOpen: $state.isOpen, open: open)
-                    .id(items.count)
+            CircleColumnDesign(layout: layout, items: items, theme: store.theme, open: open)
+        case .capsule:
+            if store.usesDrawer {
+                DrawerDesign(layout: layout, items: items, theme: store.theme, isOpen: $state.isOpen, open: open)
+            } else {
+                CapsuleDesign(layout: layout, items: items, theme: store.theme, open: open)
             }
-        case .drawer:
-            DrawerDesign(layout: layout, items: items, theme: store.theme, isOpen: $state.isOpen, open: open)
         }
     }
 
@@ -310,11 +306,11 @@ struct CapsuleCell: View {
     }
 }
 
-// MARK: - なぞると大きくなる列
+// MARK: - 丸の列
 
-/// ふだんは小さな丸の列。触れている間だけ、指の下のものが大きくなり、名前が横に出る
+/// 小さな丸の列。触れている間は、指の下の丸に色が付き、名前が横に出る(丸の大きさは変えない)
 @available(iOS 26.0, *)
-struct MagnifyDesign: View {
+struct CircleColumnDesign: View {
     let layout: LauncherLayout
     let items: [LauncherItem]
     let theme: ClipTheme
@@ -326,37 +322,32 @@ struct MagnifyDesign: View {
         items.firstIndex { hot == .app($0.id) }
     }
 
-    /// 大きくなったものが、画面の内側へ出る向き
+    /// 名前が出る、画面の内側への向き
     private var inward: CGFloat { layout.trailing ? -1 : 1 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let rect = layout.circle(index, count: items.count)
-                let far = hotIndex.map { abs($0 - index) } ?? 9
-                CircleSymbol(symbol: item.symbol, side: rect.width, color: far == 0 ? theme.onStrong : theme.ink)
-                    .glassEffect(far == 0 ? Glass.regular.tint(theme.strong) : Glass.regular, in: .circle)
-                    .scaleEffect(far == 0 ? 1.5 : far == 1 ? 1.14 : 1)
-                    .offset(x: inward * layout.scale * (far == 0 ? 30 : far == 1 ? 9 : 0))
-                    .animation(.snappy(duration: 0.16), value: far)
+                let isHot = index == hotIndex
+                CircleSymbol(symbol: item.symbol, side: rect.width, color: isHot ? theme.onStrong : theme.ink)
+                    .glassEffect(isHot ? Glass.regular.tint(theme.strong) : Glass.regular, in: .circle)
+                    .animation(.easeOut(duration: 0.12), value: isHot)
                     .launcherButton(item.title) { open(item) }
                     .position(x: rect.midX, y: rect.midY)
-                    .zIndex(far == 0 ? 2 : far == 1 ? 1 : 0)
             }
             if let hotIndex {
                 chip(items[hotIndex].title, rect: layout.circle(hotIndex, count: items.count))
-                    .zIndex(3)
             }
             TouchField(targets: targets, areas: touchAreas, hot: $hot, ended: { chosen in
                 if let item = items.first(where: { chosen == .app($0.id) }) { open(item) }
             })
-            .zIndex(4)
         }
     }
 
     private func chip(_ title: String, rect: CGRect) -> some View {
-        // 大きくなった丸(半径 33、内側へ 30)の隣に置く
-        let gap = (30 + 33) * layout.scale + 10
+        // 指で隠れないように、丸(半径 22)から少し離して置く
+        let gap = 22 * layout.scale + 14
         let edge = rect.midX + inward * gap
         let room = max(60, layout.trailing ? edge - 16 : layout.size.width - edge - 16)
         return NameChip(title: title, theme: theme)
@@ -373,7 +364,7 @@ struct MagnifyDesign: View {
     }
 }
 
-// MARK: - 列と引き出し
+// MARK: - カプセル(引き出しあり)
 
 /// よく使う5個は列に。一番下のボタンで、残りを横に出す
 @available(iOS 26.0, *)

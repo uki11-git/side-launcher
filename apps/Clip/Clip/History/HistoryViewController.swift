@@ -869,7 +869,8 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         
         // 右端の列があるのは、閉じた状態、開いた横向き、並べて表示したときの右側。
         // 時計と電池そのものを押すとコントロールセンターが開き、アプリには届かない。
-        let inset = window.safeAreaInsets.right
+        // 開いた縦向きでは、時計の列はなく、アプリの列のために空けた右端(LauncherLayout.extraRightInset)がその代わりになる。
+        let inset = max(window.safeAreaInsets.right, self.view.safeAreaInsets.right)
         guard inset >= 40, touch.location(in: window).x >= window.bounds.width - inset else { return false }
         
         // 同じ列に並ぶ「完了」やごみ箱などのボタンを押したときは、ボタンの動きを優先する。

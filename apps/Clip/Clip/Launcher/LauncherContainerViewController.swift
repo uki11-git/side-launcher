@@ -66,6 +66,10 @@ final class LauncherContainerViewController: UIViewController {
             .dropFirst()
             .sink { [weak self] _ in self?.state.isOpen = false }
             .store(in: &cancellables)
+        store.$usesDrawer
+            .dropFirst()
+            .sink { [weak self] _ in self?.state.isOpen = false }
+            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: .launcherDidActivate)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -115,7 +119,7 @@ final class LauncherContainerViewController: UIViewController {
     private func accepts(_ point: CGPoint) -> Bool {
         if state.isOpen { return true }
         return state.layout
-            .touchAreas(design: store.design, count: store.shown.count, selecting: state.isSelecting)
+            .touchAreas(design: store.design, drawer: store.usesDrawer, count: store.shown.count, selecting: state.isSelecting)
             .contains { $0.contains(point) }
     }
 }
