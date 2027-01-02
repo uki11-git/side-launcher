@@ -160,8 +160,14 @@ struct SaveClippingIntent: AppIntent
     @Parameter(title: "内容")
     var content: String
     
+    /// 前の版のショートカットは渡してこないので、無くてもよい
+    @Parameter(title: "コピー元のアプリ")
+    var sourceApp: String?
+    
     static var parameterSummary: some ParameterSummary {
-        Summary("\(\.$content) を MyClip に保存")
+        Summary("\(\.$content) を MyClip に保存") {
+            \.$sourceApp
+        }
     }
     
     func perform() async throws -> some IntentResult
@@ -174,6 +180,9 @@ struct SaveClippingIntent: AppIntent
         let text = String(String.UnicodeScalarView(self.content.unicodeScalars.filter { !invisible.contains($0) }))
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
+        
+        let appName = self.sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sourceApp = (appName?.isEmpty ?? true) ? nil : appName
         
         let copy = await MainActor.run { SaveTimingLog.takeCopy() }
         
@@ -194,7 +203,7 @@ struct SaveClippingIntent: AppIntent
         }
         
         let isSaved = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
-            DatabaseManager.shared.save(itemProvider: itemProvider, copiedAt: copy?.date) { (result) in
+            DatabaseManager.shared.save(itemProvider: itemProvider, copiedAt: copy?.date, sourceApp: sourceApp) { (result) in
                 switch result
                 {
                 case .success: continuation.resume(returning: true)

@@ -62,7 +62,7 @@ public class PasteboardItemRepresentation: NSManagedObject
     private convenience init(uti: String, text: String, context: NSManagedObjectContext)
     {
         self.init(uti: uti, type: .text, context: context)
-        self.string = text
+        self.string = text.trimmingTrailingWhitespace()
     }
     
     private convenience init(uti: String, data: Data, type: RepresentationType, context: NSManagedObjectContext)
@@ -114,7 +114,9 @@ public class PasteboardItemRepresentation: NSManagedObject
                     {
                     case .failure(let error): print(error)
                     case .success(let data):
-                        let representation = PasteboardItemRepresentation(uti: uti as String, data: data, type: .attributedText, context: context)
+                        let isRTF = (uti as String) == (kUTTypeRTF as String)
+                        let trimmedData = isRTF ? data.trimmingTrailingWhitespaceInRTF() : data
+                        let representation = PasteboardItemRepresentation(uti: uti as String, data: trimmedData, type: .attributedText, context: context)
                         representations.append(representation)
                     }
                     
@@ -208,7 +210,7 @@ public extension PasteboardItemRepresentation
     var pasteboardValue: Any? {
         switch self.type
         {
-        case .text: return self.string
+        case .text: return self.string?.trimmingTrailingWhitespace() // 前の版で保存した分にも効くように、取り出すときにも取り除く
         case .attributedText: return self.data
         case .url: return self.url
         case .image: return self.data
@@ -218,8 +220,8 @@ public extension PasteboardItemRepresentation
     var stringValue: String? {
         switch self.type
         {
-        case .text: return self.string
-        case .attributedText: return self.attributedStringValue?.string
+        case .text: return self.string?.trimmingTrailingWhitespace()
+        case .attributedText: return self.attributedStringValue?.string.trimmingTrailingWhitespace()
         case .url: return self.urlValue?.absoluteString
         case .image: return nil
         }
@@ -254,5 +256,32 @@ public extension PasteboardItemRepresentation
         
         let attributedString = try? NSAttributedString(data: data, options: [.documentType : type], documentAttributes: nil)
         return attributedString
+    }
+}
+
+// 自分用の追加: 末尾の改行と空白を取り除く。文の途中と先頭はそのまま。空白だけの文字は、消えてしまわないように変えない
+private extension String
+{
+    func trimmingTrailingWhitespace() -> String
+    {
+        let scalars = self.unicodeScalars
+        guard let last = scalars.lastIndex(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }) else { return self }
+        return String(scalars[...last])
+    }
+}
+
+private extension Data
+{
+    /// 書式付きの文字(RTF)の、末尾の改行と空白を取り除く。取り除くものがなければ、元のデータのまま返す
+    func trimmingTrailingWhitespaceInRTF() -> Data
+    {
+        guard let text = try? NSAttributedString(data: self, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) else { return self }
+        
+        let length = (text.string.trimmingTrailingWhitespace() as NSString).length
+        guard length > 0, length < text.length else { return self }
+        
+        let trimmed = text.attributedSubstring(from: NSRange(location: 0, length: length))
+        let data = try? trimmed.data(from: NSRange(location: 0, length: length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        return data ?? self
     }
 }

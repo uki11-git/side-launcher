@@ -336,7 +336,9 @@ private extension HistoryViewController
             
             if let representation = item.preferredRepresentation
             {
-                cell.titleLabel.text = representation.type.localizedName
+                // 自分用の追加: コピーしたときに開いていたアプリが分かれば、種類の横に出す
+                let typeName = representation.type.localizedName
+                cell.titleLabel.text = SourceAppStore.name(for: item.date).map { "\(typeName)・\($0)" } ?? typeName
                 
                 switch representation.type
                 {
