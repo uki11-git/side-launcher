@@ -102,6 +102,22 @@ final class ClippingInfoView: UIStackView
     }
 }
 
+/// 文章の一部だけをコピーするボタン。押している間と、コピーした直後に色がつく
+final class ClippingPartButton: UIButton
+{
+    var isCopied = false {
+        didSet { self.setNeedsUpdateConfiguration() }
+    }
+    
+    func showCopied()
+    {
+        self.isCopied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.isCopied = false
+        }
+    }
+}
+
 class ClippingTableViewCell: UITableViewCell
 {
     private let iconView = ClippingIconView()
@@ -118,7 +134,7 @@ class ClippingTableViewCell: UITableViewCell
     
     /// 今出している項目。画像の読み込みが終わったときに、まだ同じ項目かを確かめる
     private(set) var itemID: AnyHashable?
-    private var partHandler: ((ClippingContent.Part) -> Void)?
+    private var partHandler: ((ClippingContent.Part) -> Bool)?
     
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?)
     {
@@ -222,7 +238,7 @@ class ClippingTableViewCell: UITableViewCell
     }
     
     func configure(itemID: AnyHashable, content: ClippingContent, thumbnail: UIImage?, date: String?, app: String?,
-                   isCopied: Bool, isSelecting: Bool, theme: ClippingTheme, partHandler: @escaping (ClippingContent.Part) -> Void)
+                   isCopied: Bool, isSelecting: Bool, theme: ClippingTheme, partHandler: @escaping (ClippingContent.Part) -> Bool)
     {
         let isSameItem = self.itemID == itemID
         self.itemID = itemID
@@ -238,9 +254,8 @@ class ClippingTableViewCell: UITableViewCell
         self.thumbnailView.image = thumbnail
         self.thumbnailView.backgroundColor = theme.surface
         self.titleLabel.isHidden = isImage
-        self.titleLabel.text = content.title
-        self.titleLabel.textColor = theme.ink
-        self.titleLabel.font = content.isLong ? .systemFont(ofSize: 15) : .systemFont(ofSize: 17, weight: .semibold)
+        let titleFont: UIFont = content.isLong ? .systemFont(ofSize: 15) : .systemFont(ofSize: 17, weight: .semibold)
+        self.titleLabel.attributedText = ClippingContent.attributedText(content.title, font: titleFont, color: theme.ink, markColor: theme.secondary)
         self.titleLabel.numberOfLines = content.isLong ? 2 : 1
         self.titleLabel.lineBreakMode = .byTruncatingTail
         self.subtitleLabel.isHidden = content.subtitle == nil
@@ -307,7 +322,19 @@ class ClippingTableViewCell: UITableViewCell
             configuration.background.backgroundInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
             configuration.cornerStyle = .fixed
             
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.partHandler?(part) })
+            let button = ClippingPartButton(configuration: configuration, primaryAction: UIAction { [weak self] (action) in
+                // メニューを閉じるために押したときなど、コピーしなかったときは色をつけない
+                guard self?.partHandler?(part) == true else { return }
+                (action.sender as? ClippingPartButton)?.showCopied()
+            })
+            button.configurationUpdateHandler = { (button) in
+                let isActive = button.isHighlighted || (button as? ClippingPartButton)?.isCopied == true
+                var configuration = button.configuration
+                configuration?.baseForegroundColor = isActive ? theme.onFill : theme.accent
+                configuration?.background.backgroundColor = isActive ? theme.fill : theme.surface
+                configuration?.background.strokeColor = isActive ? theme.fill : theme.line
+                button.configuration = configuration
+            }
             button.accessibilityLabel = "\(part.title) だけをコピー"
             button.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
             self.partsStackView.addArrangedSubview(button)

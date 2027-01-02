@@ -70,15 +70,14 @@ final class ClippingContent
     let parts: [Part]
     
     /// 小さめの文字で2行まで出す、長い文章か
-    var isLong: Bool { return self.kind == .text && (self.title.count > 20 || self.title.contains(where: { $0.isNewline })) }
+    var isLong: Bool { return self.kind == .text && self.title.count > 20 }
     
     private init(kind: Kind, title: String, subtitle: String? = nil, line: String? = nil, parts: [Part] = [])
     {
         self.kind = kind
         self.title = title
         self.subtitle = subtitle
-        let head = String((line ?? title).prefix(200))
-        self.line = head.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+        self.line = String((line ?? title).prefix(200))
         self.parts = parts
     }
     
@@ -198,7 +197,36 @@ final class ClippingContent
         // 文章の中の順に並べる。同じものは1つにし、多すぎるときは6つまで
         var seen = Set<String>()
         let parts = found.sorted { $0.range.location < $1.range.location }.map { $0.part }.filter { seen.insert($0.text).inserted }
-        return ClippingContent(kind: .text, title: String(text.prefix(600)), parts: Array(parts.prefix(6)))
+        return ClippingContent(kind: .text, title: self.markingLineBreaks(in: String(text.prefix(600))), parts: Array(parts.prefix(6)))
+    }
+    
+    // MARK: 改行の印
+    
+    /// 一覧で、改行のあった所に出す印。貼り付ける中身には入らない
+    private static let lineBreakMark = "↩\u{FE0E}"
+    
+    /// 改行を印に変えて、1つながりの文字にする。空の行が続く所は、印を1つにまとめる
+    private static func markingLineBreaks(in string: String) -> String
+    {
+        let lines = string.split(whereSeparator: { $0.isNewline }).map { $0.trimmingCharacters(in: .whitespaces) }
+        return lines.filter { !$0.isEmpty }.joined(separator: " \(self.lineBreakMark) ")
+    }
+    
+    /// 改行の印だけを薄い色にした、表示用の文字
+    static func attributedText(_ string: String, font: UIFont, color: UIColor, markColor: UIColor) -> NSAttributedString
+    {
+        let text = NSMutableAttributedString(string: string, attributes: [.font: font, .foregroundColor: color])
+        let source = string as NSString
+        let separator = " \(self.lineBreakMark) "
+        
+        var range = source.range(of: separator)
+        while range.location != NSNotFound
+        {
+            text.addAttribute(.foregroundColor, value: markColor, range: range)
+            let next = NSMaxRange(range)
+            range = source.range(of: separator, options: [], range: NSRange(location: next, length: source.length - next))
+        }
+        return text
     }
     
     private static func matchesWhole(_ expression: NSRegularExpression, _ string: String, _ range: NSRange) -> Bool

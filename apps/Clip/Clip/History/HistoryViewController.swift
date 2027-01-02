@@ -463,8 +463,8 @@ private extension HistoryViewController
         
         cell.configure(itemID: itemID, content: content, thumbnail: thumbnail, date: self.dateText(for: item.date), app: self.sourceApp(for: item),
                        isCopied: self.copiedItemID == itemID, isSelecting: self.tableView.isEditing, theme: self.theme) { [weak self, weak item] (part) in
-            guard let self = self, let item = item else { return }
-            self.copyPart(part, of: item)
+            guard let self = self, let item = item else { return false }
+            return self.copyPart(part, of: item)
         }
         
         if content.kind == .image, thumbnail == nil
@@ -670,17 +670,18 @@ private extension HistoryViewController
     }
     
     /// 文章の中の一部だけをコピーする。元の文章は動かさず、その一部を新しい行として一番上に足す
-    func copyPart(_ part: ClippingContent.Part, of item: PasteboardItem)
+    /// - Returns: コピーしたら true
+    func copyPart(_ part: ClippingContent.Part, of item: PasteboardItem) -> Bool
     {
         // 長押しのメニューが出ているときは、メニューを閉じるだけにする
         if self.isMenuOpen
         {
             self.isMenuOpen = false
             UIMenuController.shared.setMenuVisible(false, animated: true)
-            return
+            return false
         }
-        guard Date().timeIntervalSince(self.menuClosedDate) > 0.6 else { return }
-        guard !self.tableView.isEditing, !item.isDeleted, item.managedObjectContext != nil else { return }
+        guard Date().timeIntervalSince(self.menuClosedDate) > 0.6 else { return false }
+        guard !self.tableView.isEditing, !item.isDeleted, item.managedObjectContext != nil else { return false }
         
         self.showCopied(itemID: nil, content: ClippingContent.text(part.text), app: self.sourceApp(for: item), thumbnail: nil)
         
@@ -693,6 +694,7 @@ private extension HistoryViewController
         
         let itemProvider = url.map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider(object: part.text as NSString)
         DatabaseManager.shared.savePart(itemProvider, of: item)
+        return true
     }
     
     @objc func handleCopyTap(_ gestureRecognizer: UITapGestureRecognizer)

@@ -531,7 +531,15 @@ private extension PasteboardItem
         // 見出しの文字が同じでも、リンク先が違えば別の内容
         if let url = self.comparableURL, let otherURL = other.comparableURL, url != otherURL { return false }
         
-        return !self.comparableStrings.isDisjoint(with: other.comparableStrings)
+        if !self.comparableStrings.isDisjoint(with: other.comparableStrings) { return true }
+        guard isSameCopy else { return false }
+        
+        // 同じコピーでも、箇条書きの印や空白は、届き方によって少し変わる。文字と数字だけで比べる
+        func letters(_ strings: Set<String>) -> Set<String>
+        {
+            return Set(strings.map { String($0.filter { $0.isLetter || $0.isNumber }) }.filter { !$0.isEmpty })
+        }
+        return !letters(self.comparableStrings).isDisjoint(with: letters(other.comparableStrings))
     }
     
     private var comparableURL: String? {

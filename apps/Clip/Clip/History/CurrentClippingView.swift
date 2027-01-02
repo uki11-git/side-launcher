@@ -96,8 +96,8 @@ final class CurrentClippingView: UIView
         self.iconView.configure(kind: content.kind, isCopied: isCopied, isFilled: true, theme: theme)
         self.captionLabel.text = isCopied ? "コピーしました" : "現在のクリップボード"
         self.captionLabel.textColor = theme.accent
-        self.textLabel.text = content.line
-        self.textLabel.textColor = theme.ink
+        self.textLabel.attributedText = ClippingContent.attributedText(content.line, font: .systemFont(ofSize: 19, weight: .semibold), color: theme.ink, markColor: theme.secondary)
+        self.textLabel.lineBreakMode = .byTruncatingTail
         self.infoView.configure(date: date, app: app, theme: theme)
         
         let isImage = content.kind == .image
