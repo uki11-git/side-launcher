@@ -103,8 +103,11 @@ public class PasteboardItemRepresentation: NSManagedObject
             }
         }
         
+        // 自分用の変更: ふつうの文字があれば、書式付きの分は保存しない(末尾の改行を確実に取り除くため。書式は残さなくてよい)
+        let hasPlainText = itemProvider.hasItemConformingToTypeIdentifier(kUTTypePlainText as String) && itemProvider.canLoadObject(ofClass: NSString.self)
+        
         let supportedAttributedTextUTIs = [kUTTypeRTF, kUTTypeHTML, kUTTypeFlatRTFD, kUTTypeRTFD]
-        if let uti = supportedAttributedTextUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) }), itemProvider.canLoadObject(ofClass: NSAttributedString.self)
+        if !hasPlainText, let uti = supportedAttributedTextUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) }), itemProvider.canLoadObject(ofClass: NSAttributedString.self)
         {
             dispatchGroup.enter()
             

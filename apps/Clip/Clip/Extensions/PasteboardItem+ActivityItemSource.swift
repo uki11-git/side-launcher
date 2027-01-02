@@ -19,7 +19,7 @@ extension PasteboardItem: UIActivityItemSource
         switch representation.type
         {
         case .text: return ""
-        case .attributedText: return NSAttributedString(string: "")
+        case .attributedText: return ""
         case .url: return URL(string: "http://apple.com")!
         case .image: return Data()
         }
@@ -27,6 +27,7 @@ extension PasteboardItem: UIActivityItemSource
     
     public func activityViewController(_ activityViewController: UIActivityViewController, dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String
     {
+        if self.preferredRepresentation?.type == .attributedText { return kUTTypeUTF8PlainText as String }
         return self.preferredRepresentation?.uti ?? kUTTypeImage as String
     }
     
@@ -38,10 +39,10 @@ extension PasteboardItem: UIActivityItemSource
         {
             let itemProvider = NSItemProvider()            
             
-            for representation in self.representations
+            for (uti, value) in self.pasteboardValues
             {
-                itemProvider.registerItem(forTypeIdentifier: representation.uti) { (completionHandler, expectedClass, options) in
-                    completionHandler?(representation.pasteboardValue as? NSSecureCoding, nil)
+                itemProvider.registerItem(forTypeIdentifier: uti) { (completionHandler, expectedClass, options) in
+                    completionHandler?(value as? NSSecureCoding, nil)
                 }
             }
 
@@ -56,6 +57,7 @@ extension PasteboardItem: UIActivityItemSource
         {
             // _Don't_ return pasteboard value, instead return the logical object value.
             // This way, inline data such as text won't accidentally appear as attachments in some share extensions.
+            if representation.type == .attributedText { return representation.stringValue } // 書式は渡さない
             return representation.value
         }
     }
