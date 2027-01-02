@@ -62,3 +62,4 @@ Riley Testut さんが公開している Clip（https://github.com/rileytestut/C
 - サイドボタンからの起動(版 1.4): 識別子 `com.uki11.clip` に Side Button Access を付け、`Clip.entitlements` の権限と `ActivateLauncherIntent` で受ける。これに合わせて、対応 iOS の下限を 26.2 にした(部品のビルドも同じ値で上書き)。
 - 版 1.4.1: 戻るたびに「○○からペースト」と出るのを直した。前に確かめたコピーかどうかを、中身を読まずに `UIPasteboard.changeCount` で見分ける(`DatabaseManager.hasUncheckedPasteboard`)。ショートカット経由で保存できたときも、確かめ済みにする。
 - 版 1.4.1: 画面収録などの印が出ると時計と電池が下へずれ、列の一番上のボタンに重なっていた(録画で確認)。列の上端を 212 に下げ、間隔だけを詰めた(丸の大きさは同じ)。
+- 版 1.5.1: 「App Stopped Running」の通知が定期的に出る件(2027-01-02)。クラッシュや JetsamEvent の記録は無かった。予約の入れ直し(5秒ごと)が1秒遅れると出る作りだったので、誤報と推測し、20秒ごとの入れ直し・2分途切れたら通知、に変えた。文面は日本語に。止まった時刻と理由の推定を `MonitorLog` に残し、設定の「裏で止まった記録」で見られる。

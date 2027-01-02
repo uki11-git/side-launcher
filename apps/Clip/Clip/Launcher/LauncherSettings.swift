@@ -26,6 +26,7 @@ struct LauncherSettingsView: View {
                 historySection
                 itemsSection
                 candidateSection
+                monitorSection
                 Section {
                     Button("最初の並びに戻す", role: .destructive) {
                         confirmRestore = true
@@ -112,6 +113,28 @@ struct LauncherSettingsView: View {
             .onChange(of: historyLimit) { _, limit in
                 UserDefaults.shared.historyLimit = limit
             }
+        }
+    }
+
+    private var monitorSection: some View {
+        Section {
+            NavigationLink("裏で止まった記録") {
+                List {
+                    if MonitorLog.entries.isEmpty {
+                        Text("まだ記録はありません")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(MonitorLog.entries.enumerated()), id: \.offset) { _, entry in
+                        Text(entry)
+                            .font(.footnote)
+                            .textSelection(.enabled)
+                    }
+                }
+                .navigationTitle("裏で止まった記録")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        } footer: {
+            Text("止まっている間は、ほかのアプリでのコピーに気づけません。")
         }
     }
 

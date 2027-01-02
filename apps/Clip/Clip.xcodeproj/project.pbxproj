@@ -66,6 +66,7 @@
 		C11B0A062D00000000000001 /* LauncherSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F062D00000000000001 /* LauncherSettings.swift */; };
 		C11B0A072D00000000000001 /* LauncherStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F072D00000000000001 /* LauncherStore.swift */; };
 		C11B0A082D00000000000001 /* ActivateLauncherIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F082D00000000000001 /* ActivateLauncherIntent.swift */; };
+		C11B0A092D00000000000001 /* MonitorLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0F092D00000000000001 /* MonitorLog.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -219,6 +220,7 @@
 		C11B0F062D00000000000001 /* LauncherSettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherSettings.swift; sourceTree = "<group>"; };
 		C11B0F072D00000000000001 /* LauncherStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LauncherStore.swift; sourceTree = "<group>"; };
 		C11B0F082D00000000000001 /* ActivateLauncherIntent.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ActivateLauncherIntent.swift; sourceTree = "<group>"; };
+		C11B0F092D00000000000001 /* MonitorLog.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MonitorLog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -419,6 +421,7 @@
 				BFC9E62C22B18D5900974663 /* Clip.entitlements */,
 				BFC1F39C22AF0D0E003AC21A /* AppDelegate.swift */,
 				BF8F76F2254CC0E0005AF18B /* SceneDelegate.swift */,
+				C11B0F092D00000000000001 /* MonitorLog.swift */,
 				BFA714B922C53F1700EE7236 /* ApplicationMonitor.swift */,
 				BFC1F3A022AF0D0E003AC21A /* Main.storyboard */,
 				BFAC49D722B2EF170011E7C4 /* History */,
@@ -736,6 +739,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BF1D5C7F22B02BF30062F474 /* PasteboardMonitor.swift in Sources */,
+				C11B0A092D00000000000001 /* MonitorLog.swift in Sources */,
 				BFA714BA22C53F1700EE7236 /* ApplicationMonitor.swift in Sources */,
 				BFDB5B1E22EF7B5000F74113 /* GradientView.swift in Sources */,
 				BFC1F39F22AF0D0E003AC21A /* HistoryViewController.swift in Sources */,
@@ -982,7 +986,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.5.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1039,7 +1043,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.5.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
