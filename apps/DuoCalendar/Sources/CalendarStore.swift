@@ -153,6 +153,8 @@ final class CalendarStore {
     init() {
         settings = AppSettings.load()
         // ウィジェットが同じ設定(表示するカレンダー・色)を使えるよう、共有の置き場所に写しを置く
+        // 以前の版の「一括設定」の写真があれば、先に、使っていたウィジェットごとに分けておく
+        WidgetPhotoTools.splitShared(settings)
         settings.saveShared()
         let t = D.day(Date())
         today = t
@@ -773,7 +775,7 @@ final class CalendarStore {
         if s == settings { return }
         let old = settings
         settings = s
-        if old.widgets != s.widgets || old.widgetEach != s.widgetEach || old.widgetOwn != s.widgetOwn || old.hidden != s.hidden || old.colors != s.colors || old.inks != s.inks || old.dimPast != s.dimPast {
+        if old.widgetEach != s.widgetEach || old.hidden != s.hidden || old.colors != s.colors || old.inks != s.inks || old.dimPast != s.dimPast {
             widgetsDirty = true
         }
         scheduleSave()

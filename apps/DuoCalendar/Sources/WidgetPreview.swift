@@ -11,23 +11,15 @@ struct WidgetPreviewBar: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.verticalSizeClass) private var vertical
 
-    /// 設定している種類。nil = 一括設定(見本にする種類を選べる)
-    let kind: DuoWidgetKind?
+    /// 設定している種類
+    let kind: DuoWidgetKind
     /// 写真を入れ替えるたびに進む数(見本を描き直すため)
     let version: Int
 
-    /// 一括設定の画面で、見本にしている種類
-    @State private var sample: DuoWidgetKind
     /// 縮めずに、実際の大きさで見るか(縦に長いウィジェットだけ)
     @State private var actual: Bool = false
     @State private var events: [WEvent] = []
     @State private var started: Bool = false
-
-    init(kind: DuoWidgetKind?, version: Int) {
-        self.kind = kind
-        self.version = version
-        _sample = State(initialValue: kind ?? DuoWidgetKind.weekCalendar)
-    }
 
     /// 見本で使うウィジェットの大きさ(Duo での目安。ホーム画面では、iOS が決めた実際の大きさで描く)
     static func nominalSize(_ kind: DuoWidgetKind) -> CGSize {
@@ -36,7 +28,7 @@ struct WidgetPreviewBar: View {
             return CGSize(width: 157, height: 157)
         case .todayMonth, .timetable, .weekCalendar:
             return CGSize(width: 333, height: 157)
-        case .monthXL, .twoWeeksTodayXL, .twoWeeksXL:
+        case .monthXL, .twoWeeksTodayXL:
             return CGSize(width: 334, height: 550)
         }
     }
@@ -45,7 +37,7 @@ struct WidgetPreviewBar: View {
         // 設定や写真が変わったら、描き直す
         let _ = store.settings
         let _ = version
-        let shown: DuoWidgetKind = kind ?? sample
+        let shown: DuoWidgetKind = kind
         let full: CGSize = WidgetPreviewBar.nominalSize(shown)
         // 見本に使う高さ。横向きで縦が狭いときは低くする
         let limit: CGFloat = vertical == .compact ? 130 : 250
@@ -66,25 +58,13 @@ struct WidgetPreviewBar: View {
                     .scaleEffect(fit)
                     .frame(width: full.width * fit, height: full.height * fit)
             }
-            if kind == nil || canZoom {
-                HStack(spacing: 12) {
-                    if kind == nil {
-                        Picker("見本にするウィジェット", selection: $sample) {
-                            ForEach(DuoWidgetKind.allCases) { item in
-                                Text(item.label).tag(item)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                    if canZoom {
-                        Picker("見本の大きさ", selection: $actual) {
-                            Text("全体").tag(false)
-                            Text("実寸").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: 160)
-                    }
+            if canZoom {
+                Picker("見本の大きさ", selection: $actual) {
+                    Text("全体").tag(false)
+                    Text("実寸").tag(true)
                 }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 160)
             }
         }
         .padding(.horizontal, 16)
@@ -99,13 +79,10 @@ struct WidgetPreviewBar: View {
     /// ウィジェット 1 つを、実際の大きさで描く
     private func face(_ shown: DuoWidgetKind, _ size: CGSize) -> some View {
         let settings: AppSettings = store.settings
-        // 一括設定の画面では、どの種類も一括設定の内容で描く。ウィジェットごとの画面では、そのウィジェットが実際に使う設定で描く
-        let prefs: WidgetPrefs = kind == nil ? settings.widgets : settings.widgetPrefs(for: shown)
-        let own: Bool = kind != nil && settings.widgetOwn.contains(shown.rawValue)
-        let scope: String = own ? shown.rawValue : AppSettings.photoScopeAll
+        let prefs: WidgetPrefs = settings.widgetPrefs(for: shown)
         let dark: Bool = scheme == .dark
         let entry = DuoEntry(date: Date(), events: events, settings: settings, canRead: WidgetLoader.canRead(), size: size)
-        let root: WNode = DuoRender.root(entry: entry, kind: shown, prefs: prefs, photoScope: scope, dark: dark, scale: Double(displayScale))
+        let root: WNode = DuoRender.root(entry: entry, kind: shown, prefs: prefs, photoScope: shown.rawValue, dark: dark, scale: Double(displayScale))
         let colors: DuoFaceColors = DuoRender.colors(root, dark: dark)
         return DuoWidgetFace(root: root, colors: colors)
             .frame(width: size.width, height: size.height)

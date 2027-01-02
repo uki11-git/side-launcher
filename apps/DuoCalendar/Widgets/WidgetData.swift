@@ -171,13 +171,13 @@ struct WEnv {
     let dark: Bool
     /// 画面の倍率
     let scale: Double
-    /// このウィジェットの設定(アプリの設定画面で決めたもの。一括設定か、ウィジェットごとの設定)
+    /// このウィジェットの設定(アプリの設定画面で決めたもの)
     let prefs: WidgetPrefs
     /// 背景。"標準"・色の名前・"写真"(写真が無いときは "標準" に直してある)
     let background: String
-    /// 写真の上の文字が白か
+    /// 写真の上の文字が明るい色か
     let photoWhite: Bool
-    /// 写真の上の文字の濃さ(0.4〜1)
+    /// 写真の上の文字の濃さ(0〜1)
     let photoText: Double
 
     /// zoom = 全体の拡大・縮小の倍率。1 以外のときは、幅と高さを zoom で割った場所に組み立てる(出すときに zoom 倍する)
@@ -189,8 +189,8 @@ struct WEnv {
         settings = entry.settings
         self.prefs = prefs
         self.background = background
-        photoWhite = prefs.photoInk != "black"
-        photoText = Double(max(40, min(100, prefs.photoText))) / 100
+        photoWhite = prefs.photoInkIsLight
+        photoText = Double(max(0, min(100, prefs.photoText))) / 100
         // ウィジェットに出さないカレンダー。アプリと同じにするか、ウィジェットだけの決め方にするか
         hidden = Set(prefs.sameCalendars ? entry.settings.hidden : prefs.hidden)
         let z = max(0.5, min(2, zoom))
@@ -240,7 +240,7 @@ enum WK {
     /// 標準の背景の、ダークモードの色(小・中と、特大)。設定で、グレーと真っ黒を選べる
     static var DARK_BG = "#1c1c1e"
     static var DARK_BG_LARGE = "#242426"
-    /// 色の背景のときの文字の色。設定で決めたときだけ入る(nil は、背景に合わせた色)
+    /// 設定で決めた文字の色。「自動」のときは nil(背景に合わせた色)
     static var THEME_INK: String? = nil
     /// 背景を上から下へ色を変えて塗るときの、下の色
     static var BG_BOTTOM = WColor("#ffffff", "#1c1c1e")
@@ -258,7 +258,7 @@ enum WK {
     static var NOW_EDGE = WColor("#ffffff", "#1c1c1e")
     static let NOW_EDGE_W: Double = 0.5
 
-    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か、photoText = その濃さ(0.4〜1)、
+    /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が明るい色か、photoText = その濃さ(0〜1)、
     /// darkBlack = 標準の背景を、ダークモードで真っ黒にするか
     static func usePalette(_ background: String, photoWhite: Bool, photoText: Double, darkBlack: Bool, themeInk: String?) {
         THEME_INK = themeInk
@@ -276,7 +276,7 @@ enum WK {
             LINE = WColor(theme.light[2], theme.dark[2], alpha: 0.14)
             NOW_EDGE = BG
         } else if background == WidgetPrefs.photo {
-            let ink = photoWhite ? "#ffffff" : "#1c1c1e"
+            let ink = themeInk ?? "#ffffff"
             BG = WColor("#000000")
             BG_BOTTOM = WColor("#000000")
             INK = WColor(ink, alpha: photoText)
@@ -290,8 +290,13 @@ enum WK {
         } else {
             BG = WColor("#ffffff", DARK_BG)
             BG_BOTTOM = WColor("#ffffff", DARK_BG)
-            INK = WColor("#1c1c1e", "#ffffff")
-            SUB = WColor("#6e6e73", "#a0a0a6")
+            if let ink = themeInk {
+                INK = WColor(ink)
+                SUB = WColor(ink, alpha: 0.68)
+            } else {
+                INK = WColor("#1c1c1e", "#ffffff")
+                SUB = WColor("#6e6e73", "#a0a0a6")
+            }
             MAIN = WColor("#1f6fd6", "#4c8dff")
             ON_MAIN = WColor("#ffffff")
             SUN = WColor("#d2333a", "#ff7177")
@@ -301,7 +306,7 @@ enum WK {
         }
     }
 
-    /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の色。敷かないとき(標準の背景、設定が「敷かない」)は nil
+    /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の色。敷かないとき(標準の背景、設定が「背景なし」)は nil
     static func plate(_ env: WEnv) -> WColor? {
         let value = env.prefs.plate
         if value <= 0 { return nil }
@@ -328,7 +333,7 @@ enum WK {
     }
 
     /// 背景の写真を読む。ウィジェットの形(ほぼ正方形・横長・縦長)に合わせて切り抜いたものを、アプリが共有の置き場所に置いている。
-    /// scope = ウィジェットの種類の名前(ウィジェットごとの写真)。その写真が無ければ、一括設定の写真を使う
+    /// scope = ウィジェットの種類の名前。その写真が無ければ、以前の版の一括設定の写真を使う(アプリを開いて分け直すまでの間)
     static func loadPhoto(scope: String, width: Double, height: Double) -> UIImage? {
         var shape = "small"
         if height > width * 1.25 {

@@ -66,6 +66,72 @@ struct SettingsView: View {
     }
 }
 
+// MARK: - 見出し
+
+/// 設定のまとまりの見出しに付ける印
+enum SettingIcon {
+    case tap, grid, photo, color, layers, font, sun, work, clock, list, calendar, layout
+
+    var symbol: String {
+        switch self {
+        case .tap: return "hand.tap.fill"
+        case .grid: return "square.grid.2x2.fill"
+        case .photo: return "photo.fill"
+        case .color: return "drop.fill"
+        case .layers: return "square.fill.on.square.fill"
+        case .font: return "textformat.size"
+        case .sun: return "sun.max.fill"
+        case .work: return "briefcase.fill"
+        case .clock: return "clock.fill"
+        case .list: return "checklist"
+        case .calendar: return "calendar"
+        case .layout: return "rectangle.grid.1x2.fill"
+        }
+    }
+
+    var tint: String {
+        switch self {
+        case .tap: return "#1f6fd6"
+        case .grid: return "#7a4fc0"
+        case .photo: return "#0f7f78"
+        case .color: return "#c0477a"
+        case .layers, .work: return "#5b6b7d"
+        case .font: return "#3d55b8"
+        case .sun, .clock: return "#b55a14"
+        case .list: return "#c13f3f"
+        case .calendar, .layout: return "#2f7d43"
+        }
+    }
+}
+
+/// 設定のまとまりの見出し。色つきの印と、太い字で出す
+struct SettingHeader: View {
+    let title: String
+    let icon: SettingIcon
+
+    init(_ title: String, _ icon: SettingIcon) {
+        self.title = title
+        self.icon = icon
+    }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 30, height: 30)
+                .background(UIColor(hex: icon.tint).su, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .textCase(nil)
+        .padding(.bottom, 4)
+    }
+}
+
 // MARK: - 表示
 
 struct ViewSettings: View {
@@ -104,22 +170,26 @@ struct ViewSettings: View {
             Toggle("ほかの月を薄いグレーにする", isOn: gray)
             Toggle("予定に開始時刻を出す", isOn: store.binding(\.showTime))
         } header: {
-            Text("月表示")
+            SettingHeader("月表示", .calendar)
         } footer: {
             Text("「最初の表示」は、起動したときと「今日」を押したときの形です。左右にはらうと、どの設定でも毎月1日から1か月ずつ出します。「今月の1日から」のとき、今日が月の最後の週にあれば、来月の1日からの表示にします。")
         }
 
-        Section("予定の見せ方") {
+        Section {
             Toggle("過ぎた予定を薄くする", isOn: store.binding(\.dimPast))
+        } header: {
+            SettingHeader("予定の見せ方", .layers)
         }
 
-        Section("画面の明るさ") {
+        Section {
             Picker("画面の明るさ", selection: store.binding(\.theme)) {
                 Text("iPhoneに合わせる").tag(ThemeChoice.auto)
                 Text("ライト").tag(ThemeChoice.light)
                 Text("ダーク").tag(ThemeChoice.dark)
             }
             .pickerStyle(.segmented)
+        } header: {
+            SettingHeader("画面の明るさ", .sun)
         }
 
         Section {
@@ -134,7 +204,7 @@ struct ViewSettings: View {
                 Text("画面の下").tag(TabsPlace.bottom)
             }
         } header: {
-            Text("ボタンとタブの場所")
+            SettingHeader("ボタンとタブの場所", .tap)
         } footer: {
             Text("リスト・日・週・月・今日のボタンの場所です。「メニューボタン」は、右下の小さなボタン1つにまとめ、押すと上に開きます。「小さく畳む」は、4秒たつかカレンダーに触れると、今の表示名と＋だけに畳みます。iPhone Duo の右端に時計や電池の列があるときは、ボタンはその列に並びます。")
         }
@@ -147,7 +217,7 @@ struct FontSettings: View {
     @Environment(CalendarStore.self) private var store
 
     var body: some View {
-        Section("月ビュー") {
+        Section {
             sizeRow(\.month)
             HStack(spacing: 6) {
                 Text("クリスマス")
@@ -161,22 +231,32 @@ struct FontSettings: View {
                 Text("定例ミーティング")
                     .font(.system(size: CGFloat(store.settings.month), weight: .semibold))
             }
+        } header: {
+            SettingHeader("月ビュー", .font)
         }
-        Section("週ビュー") {
+        Section {
             sizeRow(\.week)
             sample("定例ミーティング", CGFloat(store.settings.week))
+        } header: {
+            SettingHeader("週ビュー", .font)
         }
-        Section("日ビュー") {
+        Section {
             sizeRow(\.day)
             sample("定例ミーティング  10:00〜11:00", CGFloat(store.settings.day))
+        } header: {
+            SettingHeader("日ビュー", .font)
         }
-        Section("リストビュー") {
+        Section {
             sizeRow(\.list)
             sample("朝会", CGFloat(store.settings.list))
+        } header: {
+            SettingHeader("リストビュー", .font)
         }
-        Section("その日の予定(下から出る画面)") {
+        Section {
             sizeRow(\.sheet)
             sample("歯医者", CGFloat(store.settings.sheet))
+        } header: {
+            SettingHeader("その日の予定（下から出る画面）", .font)
         }
     }
 
@@ -289,9 +369,9 @@ struct BgSettings: View {
                 }
             }
         } header: {
-            Text("背景の写真")
+            SettingHeader("アプリの背景写真", .photo)
         } footer: {
-            Text("選んだ写真は、すべてのビューの背景になります。写真はこのアプリの中だけに保存します。")
+            Text("選んだ写真は、アプリの月・週・日・リストの背景になります。ホーム画面のウィジェットには反映しません。")
         }
 
         if store.bgImage != nil {
@@ -330,7 +410,7 @@ struct BgSettings: View {
                 manualRows
             }
         } header: {
-            Text("明るさ")
+            SettingHeader("明るさ", .sun)
         } footer: {
             if store.settings.bgMode == .auto {
                 Text("iPhone がライトのときは写真を白っぽく、ダークのときは暗くします。文字の色も自動で切り替わります。")
@@ -389,7 +469,7 @@ struct BgSettings: View {
                 }
             }
         } header: {
-            Text("時刻つきの予定(月表示)")
+            SettingHeader("時刻つきの予定（月表示）", .layers)
         } footer: {
             Text("板の濃さは、数字が大きいほど写真が透けにくく、文字が読みやすくなります。")
         }
@@ -509,7 +589,7 @@ struct CalSettings: View {
                 }
             }
         } header: {
-            Text("カレンダーの表示と色")
+            SettingHeader("カレンダーの表示と色", .list)
         } footer: {
             Text("スイッチで表示・非表示を切り替えます。左の丸を押すと色を変えられます。色は iPhone のカレンダーそのものに設定するので、純正のカレンダーアプリやウィジェットにも反映されます。")
         }
@@ -528,7 +608,7 @@ struct CalSettings: View {
                 workRow(c)
             }
         } header: {
-            Text("仕事と、それ以外")
+            SettingHeader("仕事と、それ以外", .work)
         } footer: {
             Text("「仕事」に印をつけたカレンダーが仕事、つけないものが「それ以外」です。「常に表示」に印をつけると、両方・仕事・ほか のどれを選んでも出ます。仕事のカレンダーを1つでも決めると、ボタンの並びに切り替えが出ます。")
         }
@@ -548,7 +628,7 @@ struct CalSettings: View {
             .buttonStyle(.bordered)
             .tint(store.plainTheme.accentText.su)
         } header: {
-            Text("色の帯の文字の色(まとめて変える)")
+            SettingHeader("色の帯の文字の色（まとめて変える）", .color)
         } footer: {
             Text("終日の予定など、色の帯の上の文字の色を、すべてのカレンダーでまとめて変えます。カレンダーごとに変えるときは、上の一覧で左の丸を押してください。")
         }

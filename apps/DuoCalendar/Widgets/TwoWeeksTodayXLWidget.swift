@@ -9,8 +9,6 @@ final class TwoWeeksTodayXLBuilder {
     struct Options {
         /// 下に出す日。0 = 今日、1 = 明日、2 = あさって … 6 = 6 日後
         var ahead: Int = 0
-        /// 時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
-        var hours: String = "auto"
         /// 文字の大きさ("小"・"標準"・"大"・"特大"・"数字で指定")
         var size: String = "標準"
         var points: Double = 11
@@ -20,7 +18,7 @@ final class TwoWeeksTodayXLBuilder {
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
-        /// 写真の上の文字の濃さ(0.4〜1)
+        /// 写真の上の文字の濃さ(0〜1)
         var photoText: Double = 1
     }
 
@@ -297,26 +295,15 @@ final class TwoWeeksTodayXLBuilder {
         }
         top += 7
 
-        // 表示する時間帯
-        var h0: Double = 8
-        var h1: Double = 20
-        if options.hours == "auto" {
-            // 8〜20 時を基本に、6〜23 時の間で予定に合わせて広げる(深夜の予定は端に寄せる)
-            var lo: Double = 8
-            var hi: Double = 20
-            for s in timed {
-                lo = min(lo, s.a.rounded(.down))
-                hi = max(hi, s.b.rounded(.up))
-            }
-            h0 = max(6, lo)
-            h1 = min(23, hi)
-        } else {
-            let pieces = options.hours.split(separator: "-")
-            if pieces.count == 2, let p = Double(pieces[0]), let q = Double(pieces[1]), q > p {
-                h0 = p
-                h1 = q
-            }
+        // 表示する時間帯。9〜21 時を基本に、6〜23 時の間で予定に合わせて広げる(深夜の予定は端に寄せる)
+        var lo: Double = 9
+        var hi: Double = 21
+        for s in timed {
+            lo = min(lo, s.a.rounded(.down))
+            hi = max(hi, s.b.rounded(.up))
         }
+        let h0: Double = max(6, lo)
+        let h1: Double = min(23, hi)
         let tableTop = top
         let perHour = (H - 9 - tableTop) / max(1, h1 - h0)
         let yOf: (Double) -> Double = { h in tableTop + (min(h1, max(h0, h)) - h0) * perHour }

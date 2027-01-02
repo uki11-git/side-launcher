@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 // 設定の「ウィジェット」のタブ。ホーム画面のウィジェットの見た目を決める。
-// 設定は、ウィジェットごとに持てる。「一括設定」は、「一括設定を使う」にしているウィジェットすべてに反映する。
+// 設定は、ウィジェットごとに持つ。同じ見た目にそろえたいときは、ほかのウィジェットにコピーする。
 
 // MARK: - 背景の写真
 
@@ -29,10 +29,10 @@ enum WidgetPhotoTools {
 
     /// 切り抜いた写真を置ける場所があるか(アプリとウィジェットで共有する置き場所)
     static var available: Bool {
-        AppSettings.widgetPhotoURL(scope: AppSettings.photoScopeAll, shape: "wide") != nil
+        AppSettings.widgetPhotoURL(scope: DuoWidgetKind.weekCalendar.rawValue, shape: "wide") != nil
     }
 
-    /// もとの写真の置き場所。scope = "all"(一括設定)か、ウィジェットの種類の名前
+    /// もとの写真の置き場所。scope = ウィジェットの種類の名前
     static func sourceURL(_ scope: String) -> URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("widget-photo-source-" + scope + ".jpg")
@@ -133,10 +133,32 @@ enum WidgetPhotoTools {
         return true
     }
 
-    /// 切り抜いた写真(設定画面の見本に使う)
-    static func preview(scope: String, shape: String) -> UIImage? {
-        guard let url = AppSettings.widgetPhotoURL(scope: scope, shape: shape) else { return nil }
-        return UIImage(contentsOfFile: url.path)
+    /// もとの写真を、別のウィジェットの写真として写す。写せたら true
+    static func copySource(from: String, to: String) -> Bool {
+        let target = sourceURL(to)
+        try? FileManager.default.removeItem(at: target)
+        do {
+            try FileManager.default.copyItem(at: sourceURL(from), to: target)
+        } catch {
+            return false
+        }
+        return true
+    }
+
+    /// 以前の版の「一括設定」の写真を、それを使っていたウィジェットごとの写真に分ける。分け終えたら、一括設定の写真は消す。
+    /// 途中でうまくいかなかったときは消さずに残し、次に開いたときにやり直す
+    static func splitShared(_ settings: AppSettings) {
+        let all = AppSettings.photoScopeAll
+        guard available, let image = loadSource(all) else { return }
+        for kind in DuoWidgetKind.allCases {
+            let prefs = settings.widgetPrefs(for: kind)
+            if !prefs.usePhoto || hasPhoto(kind.rawValue) { continue }
+            if !render(scope: kind.rawValue, shapes: kind.shapes, source: image, crops: prefs.photoCrops) { return }
+            if !copySource(from: all, to: kind.rawValue) { return }
+        }
+        // 分けた形の設定を先にしまってから消す
+        settings.save()
+        remove(scope: all, shapes: ["small", "wide", "tall"])
     }
 
     static func remove(scope: String, shapes: [String]) {
@@ -149,7 +171,7 @@ enum WidgetPhotoTools {
     }
 }
 
-// MARK: - 一覧(一括設定と、ウィジェットごと)
+// MARK: - 一覧(ウィジェットごと)
 
 struct WidgetSettings: View {
     @Environment(CalendarStore.self) private var store
@@ -158,24 +180,14 @@ struct WidgetSettings: View {
         // 設定が変わったら、この欄を描き直す
         let _ = store.settings
         Section {
-            NavigationLink {
-                WidgetPrefsEditor(kind: nil)
-            } label: {
-                Text("一括設定")
-            }
-        } footer: {
-            Text("一括設定の内容は、「一括設定を使う」にしているウィジェットすべてに反映します。初めは、どのウィジェットも一括設定を使います。")
-        }
-
-        Section {
             Picker("開く画面", selection: store.binding(\.widgetOpen)) {
                 Text("ウィジェットに合わせる").tag(WidgetOpen.match)
                 Text("いつも月ビュー").tag(WidgetOpen.month)
             }
         } header: {
-            Text("ウィジェットを押したとき")
+            SettingHeader("ウィジェットを押したとき", .tap)
         } footer: {
-            Text("「ウィジェットに合わせる」では、「今日の時間割」は日ビュー、「週カレンダー」は週ビュー、ほかは月ビューを開きます。どちらの設定でも、日付を押せるウィジェットでは、月ビューにその日の予定も出します。")
+            Text("「ウィジェットに合わせる」：「今日の時間割」は日ビュー、「週カレンダー」は週ビュー、ほかは月ビューを開きます。\n「いつも月ビュー」：すべてのウィジェットで月ビューを開きます。")
         }
 
         Section {
@@ -187,76 +199,51 @@ struct WidgetSettings: View {
                 }
             }
         } header: {
-            Text("ウィジェットごとの設定")
-        } footer: {
-            Text("ウィジェットを選ぶと、そのウィジェットだけの設定に切り替えられます。変えた内容は、少しあとにホーム画面のウィジェットに反映されます。すぐに変わらないときは、いちどアプリを閉じてください。")
+            SettingHeader("ウィジェットごとの設定", .grid)
         }
     }
 
     private func row(_ kind: DuoWidgetKind) -> some View {
-        let own = store.settings.widgetOwn.contains(kind.rawValue)
         let sizeText = kind.sizeLabel + "サイズ"
-        return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(kind.label)
-                Text(sizeText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            Text(own ? "個別の設定" : "一括設定")
-                .font(.footnote)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(kind.label)
+            Text(sizeText)
+                .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 }
 
-// MARK: - 設定 1 組の画面
+// MARK: - ウィジェット 1 種類の画面
 
-/// 一括設定(kind が nil)か、ウィジェット 1 種類の設定を変える画面
+/// ウィジェット 1 種類の設定を変える画面。そのウィジェットで使わない項目は出さない
 struct WidgetPrefsEditor: View {
     @Environment(CalendarStore.self) private var store
-    let kind: DuoWidgetKind?
+    let kind: DuoWidgetKind
     @State private var pick: PhotosPickerItem? = nil
     /// 写真を入れ替えるたびに進める(見本を描き直すため)
     @State private var photoVersion: Int = 0
+    @State private var copying: Bool = false
 
-    init(kind: DuoWidgetKind?) {
+    init(kind: DuoWidgetKind) {
         self.kind = kind
     }
 
-    // MARK: どの設定を変えるか
-
-    /// 写真の名前。一括設定は "all"、ウィジェットごとは種類の名前
+    /// 写真の名前(ウィジェットの種類の名前)
     private var scope: String {
-        kind?.rawValue ?? AppSettings.photoScopeAll
-    }
-
-    private var shapes: [String] {
-        kind?.shapes ?? ["small", "wide", "tall"]
-    }
-
-    /// このウィジェットが、個別の設定になっているか(一括設定の画面では、いつも true)
-    private var editing: Bool {
-        guard let k = kind else { return true }
-        return store.settings.widgetOwn.contains(k.rawValue)
+        kind.rawValue
     }
 
     private var current: WidgetPrefs {
-        guard let k = kind else { return store.settings.widgets }
-        return store.settings.widgetEach[k.rawValue] ?? store.settings.widgets
+        store.settings.widgetPrefs(for: kind)
     }
 
     private func change(_ edit: (inout WidgetPrefs) -> Void) {
-        let key: String? = kind?.rawValue
+        let target = kind
         store.update { settings in
-            if let k = key {
-                var prefs = settings.widgetEach[k] ?? settings.widgets
-                edit(&prefs)
-                settings.widgetEach[k] = prefs
-            } else {
-                edit(&settings.widgets)
-            }
+            var prefs = settings.widgetPrefs(for: target)
+            edit(&prefs)
+            settings.widgetEach[target.rawValue] = prefs
         }
     }
 
@@ -268,154 +255,95 @@ struct WidgetPrefsEditor: View {
             })
     }
 
-    private var follow: Binding<Bool> {
-        let key: String = kind?.rawValue ?? ""
-        let target: DuoWidgetKind? = kind
-        return Binding(
-            get: { !self.store.settings.widgetOwn.contains(key) },
-            set: { on in
-                self.store.update { settings in
-                    settings.widgetOwn.removeAll { $0 == key }
-                    if !on {
-                        settings.widgetOwn.append(key)
-                        // 初めて個別にするときは、今の一括設定の内容から始める(写真の切り抜きは引き継がない)
-                        if settings.widgetEach[key] == nil {
-                            var start = settings.widgets
-                            start.photoCrops = [:]
-                            if let k = target {
-                                // このウィジェットで「自動」が決まらないときは「標準」にして、数字は使える範囲に収める
-                                if start.size == WidgetPrefs.auto && !k.uses(.autoSize) {
-                                    start.size = "標準"
-                                }
-                                start.points = max(k.minPoints, min(k.maxPoints, start.points))
-                            }
-                            settings.widgetEach[key] = start
-                        }
-                    }
-                }
-            })
-    }
-
-    /// その項目が、この画面のウィジェットの見え方を変えるか(一括設定の画面では、いつも true)。
-    /// 項目はどの画面にも同じ並びで出し、変わらない項目は「対象外」の行にする
-    private func applies(_ item: WidgetItem) -> Bool {
-        kind?.uses(item) ?? true
-    }
-
-    private let unusedNote: String = "「対象外」の項目は、このウィジェットでは使いません。"
-
-    /// 変わらない項目があるときに、欄の下に出す説明
-    @ViewBuilder
-    private func unusedFooter(_ used: Bool) -> some View {
-        if !used {
-            Text(unusedNote)
-        }
+    /// いま、写真を背景に出しているか
+    private var photoOn: Bool {
+        current.usePhoto && WidgetPhotoTools.hasPhoto(scope)
     }
 
     var body: some View {
         // 設定が変わったら、この画面を描き直す
         let _ = store.settings
         let _ = photoVersion
-        let title: String = kind?.label ?? "一括設定"
+        let withPhoto: Bool = photoOn
+        let plain: Bool = !withPhoto && current.background == WidgetPrefs.standard
+        // どのウィジェットの画面でも、同じ順に並べる
         Form {
-            if kind != nil {
-                followSection
+            photoSection(withPhoto)
+            if !withPhoto {
+                colorSection
             }
-            if editing {
-                // どのウィジェットの画面にも、同じ項目を同じ並びで出す
-                backgroundSection
-                sizeSection
+            fontSection(withPhoto)
+            if !plain {
+                plateSection
+            }
+            if kind.uses(.time) {
                 timeSection
-                calendarSection
-                monthSection
-                tableSection
-                twoWeekSection
             }
+            periodSection
+            layoutSection
+            calendarSection
+            copySection
         }
-        .navigationTitle(title)
+        .navigationTitle(kind.label)
         .navigationBarTitleDisplayMode(.inline)
         // 上に、ウィジェットの実際の見え方を固定して出す(設定の一覧だけが、その下で動く)
         .safeAreaInset(edge: .top, spacing: 0) {
             WidgetPreviewBar(kind: kind, version: photoVersion)
         }
-    }
-
-    // MARK: 一括設定を使うか
-
-    private var followSection: some View {
-        Section {
-            Toggle("一括設定を使う", isOn: follow)
-        } footer: {
-            Text("オンの間は、一括設定の内容で出ます。オフにすると、このウィジェットだけの設定にできます(初めは、今の一括設定と同じ内容から始まります)。")
+        .sheet(isPresented: $copying) {
+            WidgetCopyView(from: kind)
         }
     }
 
-    // MARK: 背景
+    // MARK: 背景画像
 
-    @ViewBuilder
-    private var backgroundSection: some View {
-        let background = current.background
-        Section {
-            Picker("背景", selection: bind(\.background)) {
-                Text("標準(白・黒)").tag(WidgetPrefs.standard)
-                ForEach(WidgetPrefs.themes, id: \.self) { name in
-                    Text(name).tag(name)
+    private func photoSection(_ on: Bool) -> some View {
+        let light: Bool = current.photoInkIsLight
+        return Section {
+            if !WidgetPhotoTools.available {
+                Text("写真を置く共有の場所を、今のアプリでは使えません。署名を付けて入れたアプリでは使えます。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                PhotosPicker(selection: $pick, matching: .images) {
+                    Label(on ? "写真を変える" : "写真を選ぶ", systemImage: "photo")
                 }
-                Text("写真").tag(WidgetPrefs.photo)
-            }
-            if WidgetPrefs.themes.contains(background) {
-                Picker("文字の色", selection: bind(\.themeInk)) {
-                    Text("自動(背景に合わせる)").tag("auto")
-                    Text("白").tag("white")
-                    Text("黒").tag("black")
-                    Text("カスタム").tag("custom")
+                .onChange(of: pick) { _, item in
+                    load(item)
                 }
-                if current.themeInk == "custom" {
-                    ColorPicker("文字の色を選ぶ", selection: themeInkPick, supportsOpacity: false)
-                }
-            }
-            if background == WidgetPrefs.standard {
-                Picker("ダークモードの色", selection: bind(\.darkBlack)) {
-                    Text("グレー").tag(false)
-                    Text("真っ黒").tag(true)
-                }
-            }
-            if background == WidgetPrefs.photo {
-                photoRows
-            }
-            if background != WidgetPrefs.standard {
-                if applies(.plate) {
-                    Picker("時刻つきの予定に敷く板", selection: bind(\.plate)) {
-                        ForEach(WidgetPrefs.plates, id: \.self) { value in
-                            Text(verbatim: value == 0 ? "敷かない" : "半透明の板 \(value)%").tag(value)
+                if on {
+                    NavigationLink {
+                        WidgetPhotoCropView(kind: kind) {
+                            photoVersion += 1
                         }
+                    } label: {
+                        Label("写真の表示位置設定", systemImage: "crop")
                     }
-                } else {
-                    WidgetUnusedRow(title: "時刻つきの予定に敷く板")
+                    inkRows
+                    SliderRow(
+                        title: light ? "写真の暗さ" : "写真の白さ",
+                        value: percent(\.photoShade),
+                        step: 5,
+                        low: "元の写真",
+                        high: light ? "真っ黒" : "真っ白")
+                    SliderRow(
+                        title: "フォントの透明度",
+                        value: clearness(\.photoText),
+                        step: 5,
+                        low: "透けない",
+                        high: "見えない")
+                    Button("写真をやめる", role: .destructive) {
+                        stopPhoto()
+                    }
                 }
             }
         } header: {
-            Text("背景")
+            SettingHeader("ウィジェット背景画像", .photo)
         } footer: {
-            Text(backgroundNote)
+            if on {
+                Text(light ? "写真の暗さは、大きくするほど文字が読みやすくなります。" : "写真の白さは、大きくするほど文字が読みやすくなります。")
+            }
         }
-    }
-
-    private var themeInkPick: Binding<Color> {
-        Binding(
-            get: { Color(uiColor: UIColor(hex: self.current.themeInkHex)) },
-            set: { value in
-                let hex = UIColor(value).hexString
-                self.change { $0.themeInkHex = hex }
-            })
-    }
-
-    private var backgroundNote: String {
-        if WidgetPrefs.themes.contains(current.background) {
-            return "色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。「白」「黒」「カスタム」の文字は、ライトでもダークでも同じ色で出ます。日曜・土曜・今日の色と、予定の色の帯の文字は変わりません。板は、時刻つきの予定の下に敷きます。"
-        }
-        let text = "「ダークモードの色」は、標準の背景のときに選べます。色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
-        return text
     }
 
     private func percent(_ key: WritableKeyPath<WidgetPrefs, Int>) -> Binding<Double> {
@@ -426,108 +354,33 @@ struct WidgetPrefsEditor: View {
             })
     }
 
-    private func percentRow(_ title: String, _ key: WritableKeyPath<WidgetPrefs, Int>, _ low: Double, _ high: Double) -> some View {
-        let value = current[keyPath: key]
-        let valueText = "\(value)%"
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(valueText)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            Slider(value: percent(key), in: low...high, step: 5)
-        }
+    /// 透明度。設定には濃さ(100 から引いた数)でしまう
+    private func clearness(_ key: WritableKeyPath<WidgetPrefs, Int>) -> Binding<Double> {
+        Binding(
+            get: { Double(100 - self.current[keyPath: key]) },
+            set: { value in
+                self.change { $0[keyPath: key] = 100 - Int(value.rounded()) }
+            })
     }
 
-    @ViewBuilder
-    private var photoRows: some View {
-        if !WidgetPhotoTools.available {
-            Text("写真を置く共有の場所を、今のアプリでは使えません。署名を付けて入れたアプリでは使えます。それまでは、標準の背景で出ます。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        } else {
-            let has = WidgetPhotoTools.hasPhoto(scope)
-            let white = current.photoInk != "black"
-            if has, let picture = WidgetPhotoTools.preview(scope: scope, shape: shapes.first ?? "wide") {
-                photoSample(picture)
-            }
-            if !has && kind != nil {
-                Text("このウィジェットの写真を選ぶまでは、一括設定の写真を使います。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            PhotosPicker(selection: $pick, matching: .images) {
-                Label(has ? "写真を変える" : "写真を選ぶ", systemImage: "photo")
-            }
-            .onChange(of: pick) { _, item in
-                load(item)
-            }
-            if has {
-                NavigationLink {
-                    WidgetPhotoCropView(kind: kind)
-                } label: {
-                    Label("位置と大きさを決める", systemImage: "crop")
-                }
-            }
-            Picker("文字の色", selection: bind(\.photoInk)) {
-                Text("白").tag("white")
-                Text("黒").tag("black")
-            }
-            .pickerStyle(.segmented)
-            percentRow(white ? "写真を暗くする強さ" : "写真を明るくする強さ", \.photoShade, 0, 80)
-            percentRow("文字の濃さ", \.photoText, 40, 100)
-            if has {
-                Button("写真をやめる", role: .destructive) {
-                    WidgetPhotoTools.remove(scope: scope, shapes: shapes)
-                    photoVersion += 1
-                    change { prefs in
-                        prefs.photoCrops = [:]
-                        prefs.background = WidgetPrefs.standard
-                    }
-                    store.widgetPhotoChanged()
-                }
+    private func stopPhoto() {
+        WidgetPhotoTools.remove(scope: scope, shapes: kind.shapes)
+        photoVersion += 1
+        change { prefs in
+            prefs.photoCrops = [:]
+            prefs.usePhoto = false
+            // 標準の背景に戻るときは、文字の色を「自動」に戻す
+            if prefs.background == WidgetPrefs.standard {
+                prefs.themeInk = "auto"
             }
         }
-    }
-
-    /// 切り抜いた写真の見本。暗くする強さと文字の色・濃さも、同じように重ねて見せる
-    private func photoSample(_ picture: UIImage) -> some View {
-        let prefs = current
-        let white = prefs.photoInk != "black"
-        let shade = Double(prefs.photoShade) / 100
-        let strength = Double(prefs.photoText) / 100
-        let ink: Color = white ? Color.white : Color(red: 0.11, green: 0.11, blue: 0.12)
-        let veil: Color = white ? Color.black : Color.white
-        let ratio = picture.size.height > 0 ? picture.size.width / picture.size.height : 1
-        return HStack {
-            Spacer(minLength: 0)
-            Color.clear
-                .aspectRatio(ratio, contentMode: .fit)
-                .overlay {
-                    Image(uiImage: picture)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                }
-                .overlay {
-                    veil.opacity(shade)
-                }
-                .overlay {
-                    Text("12 月  予定の名前")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(ink.opacity(strength))
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .frame(maxHeight: 150)
-            Spacer(minLength: 0)
-        }
+        store.widgetPhotoChanged()
     }
 
     private func load(_ item: PhotosPickerItem?) {
         guard let item = item else { return }
         let target = scope
-        let forms = shapes
+        let forms = kind.shapes
         Task { @MainActor in
             var done = false
             if let data = try? await item.loadTransferable(type: Data.self),
@@ -537,7 +390,10 @@ struct WidgetPrefsEditor: View {
                 done = WidgetPhotoTools.render(scope: target, shapes: forms, source: source, crops: [:])
             }
             if done {
-                change { $0.photoCrops = [:] }
+                change { prefs in
+                    prefs.photoCrops = [:]
+                    prefs.usePhoto = true
+                }
                 photoVersion += 1
                 store.widgetPhotoChanged()
             } else {
@@ -547,37 +403,133 @@ struct WidgetPrefsEditor: View {
         }
     }
 
-    // MARK: 文字の大きさ
+    // MARK: 背景色
 
-    @ViewBuilder
-    private var sizeSection: some View {
-        let size = current.size
-        let low: Double = kind?.minPoints ?? 6
-        let top: Double = kind?.maxPoints ?? 20
-        let pointsText = "大きさ " + String(format: "%g", current.points) + "pt"
+    /// 標準の背景に戻したときは、文字の色を「自動」に戻す(そのあと変えられる)
+    private var background: Binding<String> {
+        Binding(
+            get: { self.current.background },
+            set: { value in
+                self.change { prefs in
+                    if value == WidgetPrefs.standard && prefs.background != WidgetPrefs.standard {
+                        prefs.themeInk = "auto"
+                    }
+                    prefs.background = value
+                }
+            })
+    }
+
+    private var colorSection: some View {
         Section {
-            Picker("文字の大きさ", selection: bind(\.size)) {
-                ForEach(WidgetPrefs.sizes, id: \.self) { name in
+            Picker("背景色", selection: background) {
+                Text("標準（白・黒）").tag(WidgetPrefs.standard)
+                ForEach(WidgetPrefs.themes, id: \.self) { name in
                     Text(name).tag(name)
                 }
-                Text("自動").tag(WidgetPrefs.auto)
-                Text("数字で指定").tag(WidgetPrefs.custom)
             }
-            if size == WidgetPrefs.custom {
-                Stepper(value: bind(\.points), in: low...top, step: 0.5) {
-                    Text(pointsText)
+            if current.background == WidgetPrefs.standard {
+                Picker("ダークモードの色", selection: bind(\.darkBlack)) {
+                    Text("グレー").tag(false)
+                    Text("真っ黒").tag(true)
                 }
             }
         } header: {
-            Text("文字の大きさ")
+            SettingHeader("ウィジェット背景色", .color)
         } footer: {
-            if kind == nil {
-                Text("どのウィジェットにも効きます。「自動」は、予定が全部入るいちばん大きい文字にします(「2週間と今日」は、予定の箱の高さが時刻で決まるので「標準」で出ます)。「数字で指定」は予定名の大きさで、ウィジェットごとに使える範囲に収めます。")
-            } else if !applies(.autoSize) {
-                Text("このウィジェットは、予定の箱の高さが時刻で決まるので、「自動」は「標準」で出ます。")
-            } else {
-                Text("「自動」は、予定が全部入るいちばん大きい文字にします。")
+            Text("色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。")
+        }
+    }
+
+    // MARK: 文字
+
+    /// 文字の色。写真を出している間は「背景画像」の中に、ほかのときは「フォント設定」の中に出す(どちらも同じ設定)
+    @ViewBuilder
+    private var inkRows: some View {
+        Picker("フォントカラー", selection: bind(\.themeInk)) {
+            Text("自動（背景に合わせる）").tag("auto")
+            Text("白").tag("white")
+            Text("黒").tag("black")
+            Text("カスタム").tag("custom")
+        }
+        if current.themeInk == "custom" {
+            ColorPicker("カスタムカラー", selection: customInk, supportsOpacity: false)
+        }
+    }
+
+    private var customInk: Binding<Color> {
+        Binding(
+            get: { Color(uiColor: UIColor(hex: self.current.themeInkHex)) },
+            set: { value in
+                let hex = UIColor(value).hexString
+                self.change { $0.themeInkHex = hex }
+            })
+    }
+
+    private func fontSection(_ withPhoto: Bool) -> some View {
+        let pointsText = String(format: "%g", current.points) + "pt"
+        var notes: [String] = []
+        if kind.uses(.autoSize) {
+            notes.append("フォントサイズの「自動」は、予定が全部入るいちばん大きい文字にします。")
+        }
+        if !withPhoto {
+            notes.append("フォントカラーの「自動」は、背景に合わせた読みやすい色にします。「白」「黒」「カスタム」は、ライトでもダークでも同じ色です。日曜・土曜・今日の色は変わりません。背景を「標準」に戻すと、「自動」に戻ります。")
+        }
+        let note: String = notes.joined(separator: "\n")
+        return Section {
+            Picker("フォントサイズ", selection: bind(\.size)) {
+                ForEach(WidgetPrefs.sizes, id: \.self) { name in
+                    Text(name).tag(name)
+                }
+                if kind.uses(.autoSize) {
+                    Text("自動").tag(WidgetPrefs.auto)
+                }
+                Text("フォントサイズを指定").tag(WidgetPrefs.custom)
             }
+            if current.size == WidgetPrefs.custom {
+                Stepper(value: bind(\.points), in: kind.minPoints...kind.maxPoints, step: 0.5) {
+                    HStack {
+                        Text("フォントサイズ指定")
+                        Spacer(minLength: 8)
+                        Text(pointsText)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if kind.uses(.monthAlign) {
+                Picker("フォントサイズのそろえ方", selection: bind(\.monthAlign)) {
+                    Text("週ごとにそろえる").tag("week")
+                    Text("月全体でそろえる").tag("month")
+                    Text("設定の大きさで固定").tag("fixed")
+                    Text("日ごとに変える").tag("day")
+                }
+            }
+            if !withPhoto {
+                inkRows
+            }
+        } header: {
+            SettingHeader("フォント設定", .font)
+        } footer: {
+            if !note.isEmpty {
+                Text(note)
+            }
+        }
+    }
+
+    // MARK: 予定の背景
+
+    private var plateSection: some View {
+        Section {
+            SliderRow(
+                title: "背景の透明度",
+                value: clearness(\.plate),
+                step: 10,
+                low: "透けない",
+                high: "背景なし")
+        } header: {
+            SettingHeader("予定の背景", .layers)
+        } footer: {
+            Text("時刻つきの予定の文字の後ろに敷く色です。")
         }
     }
 
@@ -585,43 +537,76 @@ struct WidgetPrefsEditor: View {
 
     private var timeSection: some View {
         Section {
-            if applies(.time) {
-                Picker("開始時刻の見せ方", selection: bind(\.time)) {
-                    Text("おまかせ").tag("auto")
-                    Text("出さない").tag("off")
-                    Text("予定名の前に時刻").tag("B")
-                    Text("時刻が上、予定名が下").tag("C")
-                    Text("「時」だけ").tag("D")
-                }
-            } else {
-                WidgetUnusedRow(title: "開始時刻の見せ方")
-            }
-            if applies(.hours) {
-                Picker("時間割や帯に出す時間帯", selection: bind(\.hours)) {
-                    Text("自動(予定に合わせる)").tag("auto")
-                    Text("7時〜22時").tag("7-22")
-                    Text("8時〜20時").tag("8-20")
-                    Text("9時〜19時").tag("9-19")
-                    Text("0時〜24時").tag("0-24")
-                }
-            } else {
-                WidgetUnusedRow(title: "時間割や帯に出す時間帯")
+            Picker("開始時刻の見せ方", selection: bind(\.time)) {
+                Text("おまかせ").tag("auto")
+                Text("出さない").tag("off")
+                Text("予定名の前に時刻").tag("B")
+                Text("時刻が上、予定名が下").tag("C")
+                Text("「時」だけ").tag("D")
             }
         } header: {
-            Text("時刻")
+            SettingHeader("時刻表示", .clock)
         } footer: {
-            Text(timeNote)
+            Text("「おまかせ」は、ウィジェットごとの標準の出し方です（今日の予定は時刻あり、カレンダーは出さない）。")
         }
     }
 
-    private var timeNote: String {
-        var text = "「おまかせ」は、ウィジェットごとの標準の出し方です(今日の予定は時刻あり、カレンダーは出さない)。"
-        if kind == nil {
-            text += "「今日の時間割」は、いつも時刻の欄に出すので変わりません。時間帯は、時刻の軸があるウィジェット(今日の予定・今日と今月の帯、2週間と今日)に効きます。"
-        } else if !applies(.time) || !applies(.hours) {
-            text += unusedNote
+    // MARK: 一部のウィジェットだけで使う項目
+
+    @ViewBuilder
+    private var periodSection: some View {
+        if kind.uses(.weekRange) || kind.uses(.monthRange) || kind.uses(.ahead) {
+            Section {
+                if kind.uses(.weekRange) {
+                    Picker("表示開始日", selection: bind(\.weekRange)) {
+                        Text("日曜日").tag("week")
+                        Text("今日").tag("today")
+                    }
+                }
+                if kind.uses(.monthRange) {
+                    Picker("表示する期間", selection: bind(\.monthRange)) {
+                        Text("今週から4週間").tag("weeks")
+                        Text("今月").tag("month")
+                    }
+                }
+                if kind.uses(.ahead) {
+                    Picker("下の時間割に出す日", selection: bind(\.ahead)) {
+                        Text("今日").tag(0)
+                        Text("明日").tag(1)
+                        Text("あさって").tag(2)
+                        Text("3日後").tag(3)
+                        Text("4日後").tag(4)
+                        Text("5日後").tag(5)
+                        Text("6日後").tag(6)
+                    }
+                }
+            } header: {
+                SettingHeader("表示期間", .calendar)
+            }
         }
-        return text
+    }
+
+    @ViewBuilder
+    private var layoutSection: some View {
+        if kind.uses(.titleWrap) {
+            Section {
+                Toggle("長い予定名を折り返して全部出す", isOn: bind(\.titleWrap))
+            } header: {
+                SettingHeader("レイアウト", .layout)
+            } footer: {
+                Text("オンにすると、余白がある間だけ、1行に入りきらない予定名を折り返します。オフのときは1行で出します。")
+            }
+        }
+        if kind.uses(.twoWeekPlace) {
+            Section {
+                Picker("2週間のカレンダーの位置", selection: bind(\.twoWeekPlace)) {
+                    Text("上").tag("top")
+                    Text("下").tag("bottom")
+                }
+            } header: {
+                SettingHeader("レイアウト", .layout)
+            }
+        }
     }
 
     // MARK: カレンダー
@@ -654,7 +639,6 @@ struct WidgetPrefsEditor: View {
             })
     }
 
-    @ViewBuilder
     private var calendarSection: some View {
         Section {
             Toggle("アプリと同じカレンダーを出す", isOn: sameCalendars)
@@ -672,151 +656,141 @@ struct WidgetPrefsEditor: View {
                 }
             }
         } header: {
-            Text("出すカレンダー")
+            SettingHeader("表示対象カレンダー", .list)
         } footer: {
             Text("オフにすると、出すカレンダーを、アプリの画面とは別に選べます。")
         }
     }
 
-    // MARK: 一部のウィジェットだけに当てはまる項目(ほかのウィジェットの画面では「対象外」になる)
+    // MARK: コピー
 
-    private var monthSection: some View {
+    private var copySection: some View {
         Section {
-            if applies(.monthRange) {
-                Picker("表示する期間", selection: bind(\.monthRange)) {
-                    Text("今週から4週間").tag("weeks")
-                    Text("今月").tag("month")
-                }
-            } else {
-                WidgetUnusedRow(title: "表示する期間")
+            Button("ほかのウィジェットにもコピー") {
+                copying = true
             }
-            if applies(.monthAlign) {
-                Picker("文字の大きさのそろえ方", selection: bind(\.monthAlign)) {
-                    Text("週ごとにそろえる").tag("week")
-                    Text("月全体でそろえる").tag("month")
-                    Text("設定の大きさで固定").tag("fixed")
-                    Text("日ごとに変える").tag("day")
-                }
-            } else {
-                WidgetUnusedRow(title: "文字の大きさのそろえ方")
-            }
-        } header: {
-            Text("月カレンダー")
         } footer: {
-            unusedFooter(applies(.monthRange))
-        }
-    }
-
-    @ViewBuilder
-    private var tableSection: some View {
-        Section {
-            if applies(.titleWrap) {
-                Toggle("長い予定名を折り返して全部出す", isOn: bind(\.titleWrap))
-            } else {
-                WidgetUnusedRow(title: "長い予定名を折り返して全部出す")
-            }
-        } header: {
-            Text("今日の時間割")
-        } footer: {
-            if applies(.titleWrap) {
-                Text("オンにすると、余白がある間だけ、1行に入りきらない予定名を折り返します。オフのときは1行で出します。")
-            } else {
-                Text(unusedNote)
-            }
-        }
-        Section {
-            if applies(.weekRange) {
-                Picker("表示する7日間", selection: bind(\.weekRange)) {
-                    Text("今日から7日間").tag("today")
-                    Text("今週").tag("week")
-                }
-            } else {
-                WidgetUnusedRow(title: "表示する7日間")
-            }
-        } header: {
-            Text("週カレンダー")
-        } footer: {
-            unusedFooter(applies(.weekRange))
-        }
-        Section {
-            if applies(.ahead) {
-                Picker("下の時間割に出す日", selection: bind(\.ahead)) {
-                    Text("今日").tag(0)
-                    Text("明日").tag(1)
-                    Text("あさって").tag(2)
-                    Text("3日後").tag(3)
-                    Text("4日後").tag(4)
-                    Text("5日後").tag(5)
-                    Text("6日後").tag(6)
-                }
-            } else {
-                WidgetUnusedRow(title: "下の時間割に出す日")
-            }
-        } header: {
-            Text("2週間と今日")
-        } footer: {
-            unusedFooter(applies(.ahead))
-        }
-    }
-
-    private var twoWeekSection: some View {
-        Section {
-            if applies(.twoWeekLayout) {
-                Picker("並べ方", selection: bind(\.twoWeekLayout)) {
-                    Text("3日間を縦に並べる").tag("list")
-                    Text("今日を大きく").tag("focus")
-                }
-            } else {
-                WidgetUnusedRow(title: "並べ方")
-            }
-            if applies(.twoWeekPlace) {
-                Picker("2週間のカレンダーの位置", selection: bind(\.twoWeekPlace)) {
-                    Text("上").tag("top")
-                    Text("下").tag("bottom")
-                }
-            } else {
-                WidgetUnusedRow(title: "2週間のカレンダーの位置")
-            }
-        } header: {
-            Text("2週間カレンダー・2週間と今日")
-        } footer: {
-            if kind == nil {
-                Text("並べ方は「2週間カレンダー」に、位置は「2週間と今日」にも効きます。")
-            } else {
-                unusedFooter(applies(.twoWeekLayout) && applies(.twoWeekPlace))
-            }
+            Text("このウィジェットの設定を、選んだウィジェットにもコピーします。写真の位置はコピーしません。")
         }
     }
 }
 
-// MARK: - 使えない項目の行
+// MARK: - 0〜100% を動かす行
 
-/// このウィジェットでは使えない項目。押せないことがひと目で分かるよう、行を灰色にして、値の代わりに「対象外」の札を出す
-struct WidgetUnusedRow: View {
+/// 名前と今の値、つまみ、両端の意味を並べた行
+struct SliderRow: View {
     let title: String
+    let value: Binding<Double>
+    let step: Double
+    let low: String
+    let high: String
 
-    private static func shade(_ light: String, _ dark: String) -> Color {
-        Color(uiColor: UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
-        })
+    var body: some View {
+        let valueText = "\(Int(value.wrappedValue.rounded()))%"
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(valueText)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: 0...100, step: step) {
+                Text(title)
+            }
+            HStack {
+                Text(low)
+                Spacer()
+                Text(high)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: - ほかのウィジェットにコピーする画面
+
+/// コピー先を選ぶ画面
+struct WidgetCopyView: View {
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let from: DuoWidgetKind
+    @State private var chosen: Set<String> = []
+
+    private var others: [DuoWidgetKind] {
+        DuoWidgetKind.allCases.filter { $0 != from }
+    }
+
+    private func picked(_ kind: DuoWidgetKind) -> Binding<Bool> {
+        Binding(
+            get: { self.chosen.contains(kind.rawValue) },
+            set: { on in
+                if on {
+                    self.chosen.insert(kind.rawValue)
+                } else {
+                    self.chosen.remove(kind.rawValue)
+                }
+            })
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .foregroundStyle(WidgetUnusedRow.shade("#5f5f65", "#a4a4aa"))
-            Spacer(minLength: 0)
-            Text("対象外")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 4)
-                .background(WidgetUnusedRow.shade("#6b6b72", "#68686f"), in: Capsule())
-                .fixedSize()
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(others) { kind in
+                        Toggle(kind.label, isOn: picked(kind))
+                    }
+                } footer: {
+                    Text("選んだウィジェットの今の設定は、「" + from.label + "」の設定に置きかわります。コピー先にない項目は、コピーしません。")
+                }
+            }
+            .navigationTitle("コピー先を選ぶ")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("コピー") {
+                        copy()
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
         }
-        .listRowBackground(WidgetUnusedRow.shade("#e3e3e8", "#1f1f22"))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title + "、このウィジェットでは対象外")
+    }
+
+    private func copy() {
+        let targets = others.filter { chosen.contains($0.rawValue) }
+        let source = store.settings.widgetPrefs(for: from)
+        var done: [DuoWidgetKind] = []
+        if source.usePhoto, let image = WidgetPhotoTools.loadSource(from.rawValue) {
+            // 写真は、コピー先の形に合わせて、まんなかを切り抜き直す
+            for kind in targets where WidgetPhotoTools.copySource(from: from.rawValue, to: kind.rawValue) {
+                if WidgetPhotoTools.render(scope: kind.rawValue, shapes: kind.shapes, source: image, crops: [:]) {
+                    done.append(kind)
+                }
+            }
+        } else {
+            for kind in targets {
+                WidgetPhotoTools.remove(scope: kind.rawValue, shapes: kind.shapes)
+            }
+            done = targets
+        }
+        let origin = from
+        store.update { settings in
+            for kind in done {
+                let old = settings.widgetPrefs(for: kind)
+                settings.widgetEach[kind.rawValue] = source.copied(onto: old, from: origin, to: kind)
+            }
+        }
+        store.widgetPhotoChanged()
+        store.showToast(done.count == targets.count ? "コピーしました。" : "写真をコピーできなかったウィジェットがあります。")
     }
 }
 
@@ -826,7 +800,10 @@ struct WidgetUnusedRow: View {
 /// 枠の中に見えている範囲が、そのままウィジェットの背景になる
 struct WidgetPhotoCropView: View {
     @Environment(CalendarStore.self) private var store
-    let kind: DuoWidgetKind?
+    @Environment(\.dismiss) private var dismiss
+    let kind: DuoWidgetKind
+    /// 「決定」で切り抜き直したあとに呼ぶ
+    let onDone: () -> Void
     /// いま決めている形
     @State private var shape: String
     @State private var source: UIImage? = nil
@@ -837,23 +814,23 @@ struct WidgetPhotoCropView: View {
     @State private var zoomFrom: CGSize? = nil
     @State private var changed: Bool = false
 
-    init(kind: DuoWidgetKind?) {
+    init(kind: DuoWidgetKind, onDone: @escaping () -> Void) {
         self.kind = kind
-        let first = (kind?.shapes ?? ["small", "wide", "tall"]).first ?? "wide"
+        self.onDone = onDone
+        let first = kind.shapes.first ?? "wide"
         _shape = State(initialValue: first)
     }
 
     private var scope: String {
-        kind?.rawValue ?? AppSettings.photoScopeAll
+        kind.rawValue
     }
 
     private var shapes: [String] {
-        kind?.shapes ?? ["small", "wide", "tall"]
+        kind.shapes
     }
 
     private var prefs: WidgetPrefs {
-        guard let k = kind else { return store.settings.widgets }
-        return store.settings.widgetEach[k.rawValue] ?? store.settings.widgets
+        store.settings.widgetPrefs(for: kind)
     }
 
     /// いまの形の切り抜きの範囲
@@ -887,7 +864,7 @@ struct WidgetPhotoCropView: View {
             Text("写真を指で動かすと位置が、2本の指で広げたり狭めたりすると大きさが変わります。枠の中に見えている範囲が、ウィジェットの背景になります。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Button("まんなかに戻す") {
+            Button("真ん中に戻す") {
                 if let image = source {
                     crops[shape] = WidgetPhotoTools.centerCrop(image.size, shape)
                     changed = true
@@ -897,23 +874,35 @@ struct WidgetPhotoCropView: View {
             .tint(store.plainTheme.accentText.su)
         }
         .padding(16)
-        .navigationTitle("写真の位置と大きさ")
+        .navigationTitle("写真の表示位置設定")
         .navigationBarTitleDisplayMode(.inline)
+        // 「決定」を押したときだけ、しまう
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("キャンセル") {
+                    dismiss()
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("決定") {
+                    finish()
+                    dismiss()
+                }
+            }
+        }
         .onAppear {
             start()
-        }
-        .onDisappear {
-            finish()
         }
     }
 
     /// 枠と、その中の写真。暗くする強さと文字も重ねて、出来上がりに近い見え方にする
     private func photoFrame(_ frameW: CGFloat, _ frameH: CGFloat) -> some View {
         let p = prefs
-        let white = p.photoInk != "black"
+        let white = p.photoInkIsLight
         let shade = Double(p.photoShade) / 100
         let strength = Double(p.photoText) / 100
-        let ink: Color = white ? Color.white : Color(red: 0.11, green: 0.11, blue: 0.12)
+        let ink: Color = UIColor(hex: p.photoInkHex).su
         let veil: Color = white ? Color.black : Color.white
         let area = crop
         return ZStack(alignment: .topLeading) {
@@ -1011,17 +1000,14 @@ struct WidgetPhotoCropView: View {
                 values[name] = [Double(c.minX), Double(c.minY), Double(c.width), Double(c.height)]
             }
         }
-        let key: String? = kind?.rawValue
+        let target = kind
         store.update { settings in
-            if let k = key {
-                var p = settings.widgetEach[k] ?? settings.widgets
-                p.photoCrops = values
-                settings.widgetEach[k] = p
-            } else {
-                settings.widgets.photoCrops = values
-            }
+            var p = settings.widgetPrefs(for: target)
+            p.photoCrops = values
+            settings.widgetEach[target.rawValue] = p
         }
         if WidgetPhotoTools.render(scope: scope, shapes: shapes, source: image, crops: values) {
+            onDone()
             store.widgetPhotoChanged()
         }
     }
