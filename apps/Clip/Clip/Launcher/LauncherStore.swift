@@ -31,12 +31,43 @@ enum LauncherDesign: String, CaseIterable, Identifiable {
     }
 }
 
-/// Clip の画面を含めた色
-enum ClipTheme: String, CaseIterable, Identifiable {
-    case tiffany, black
+/// 「画面の色」の設定。システムなら、ライトモードでティファニーブルー、ダークモードで黒
+enum ClipAppearance: String, CaseIterable, Identifiable {
+    case system, tiffany, black
 
     var id: String { rawValue }
-    var title: String { self == .tiffany ? "ティファニーブルー" : "黒" }
+
+    var title: String {
+        switch self {
+        case .system: return "システム"
+        case .tiffany: return "ティファニー"
+        case .black: return "黒"
+        }
+    }
+
+    func theme(systemIsDark: Bool) -> ClipTheme {
+        switch self {
+        case .system: return systemIsDark ? .black : .tiffany
+        case .tiffany: return .tiffany
+        case .black: return .black
+        }
+    }
+}
+
+/// 列と、右上のボタンに使う Liquid Glass の種類
+enum LauncherGlass: String, CaseIterable, Identifiable {
+    case regular, clear
+
+    var id: String { rawValue }
+    var title: String { self == .regular ? "標準" : "クリア" }
+
+    @available(iOS 26.0, *)
+    var glass: Glass { self == .regular ? .regular : .clear }
+}
+
+/// Clip の画面を含めた、今の色
+enum ClipTheme {
+    case tiffany, black
 
     /// 絵柄の色
     var ink: Color { self == .tiffany ? Color(uiColor: .clipInk) : .white }
@@ -73,8 +104,23 @@ final class LauncherStore: ObservableObject {
         didSet { Self.defaults.set(design.rawValue, forKey: "launcherDesign") }
     }
 
-    @Published var theme: ClipTheme {
-        didSet { Self.defaults.set(theme.rawValue, forKey: "clipTheme") }
+    @Published var appearance: ClipAppearance {
+        didSet {
+            Self.defaults.set(appearance.rawValue, forKey: "clipAppearance")
+            refreshTheme()
+        }
+    }
+
+    /// 今の色。「画面の色」の設定と、iPhone のダークモードから決まる
+    @Published private(set) var theme: ClipTheme
+
+    /// iPhone がダークモードか。LauncherContainerViewController が知らせる
+    var systemIsDark = false {
+        didSet { refreshTheme() }
+    }
+
+    @Published var glassStyle: LauncherGlass {
+        didSet { Self.defaults.set(glassStyle.rawValue, forKey: "launcherGlass") }
     }
 
     /// カプセル: 一番下に引き出しのボタンを置き、残りのアプリを入れるか
@@ -90,10 +136,19 @@ final class LauncherStore: ObservableObject {
         let savedDesign = Self.defaults.string(forKey: "launcherDesign")
         design = savedDesign == "drawer" ? .capsule : savedDesign.flatMap(LauncherDesign.init(rawValue:)) ?? .magnify
         usesDrawer = Self.defaults.object(forKey: "capsuleDrawer") as? Bool ?? (savedDesign != "capsule")
-        theme = Self.defaults.string(forKey: "clipTheme").flatMap(ClipTheme.init(rawValue:)) ?? .black
+        // 版 1.6 までの「画面の色」(clipTheme)は引き継がず、全員「システム」から始める
+        let savedAppearance = Self.defaults.string(forKey: "clipAppearance").flatMap(ClipAppearance.init(rawValue:)) ?? .system
+        appearance = savedAppearance
+        theme = savedAppearance.theme(systemIsDark: false)
+        glassStyle = Self.defaults.string(forKey: "launcherGlass").flatMap(LauncherGlass.init(rawValue:)) ?? .regular
         // didSet は init の中では呼ばれないので、引き継いだ結果をここで残す
         Self.defaults.set(design.rawValue, forKey: "launcherDesign")
         Self.defaults.set(usesDrawer, forKey: "capsuleDrawer")
+    }
+
+    private func refreshTheme() {
+        let next = appearance.theme(systemIsDark: systemIsDark)
+        if theme != next { theme = next }
     }
 
     var isFull: Bool { items.count >= Self.maxItems }

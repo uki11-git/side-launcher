@@ -10,6 +10,8 @@ final class LauncherContainerViewController: UIViewController {
     private let store = LauncherStore.shared
     private let state = LauncherState()
     private var cancellables = Set<AnyCancellable>()
+    private weak var overlay: UIViewController?
+    private weak var observedScene: UIWindowScene?
 
     init(content: UINavigationController, history: HistoryViewController) {
         self.content = content
@@ -22,6 +24,7 @@ final class LauncherContainerViewController: UIViewController {
             if state.isSelecting != selecting { state.isSelecting = selecting }
             if state.selectedCount != count { state.selectedCount = count }
         }
+        store.systemIsDark = traitCollection.userInterfaceStyle == .dark
         apply(store.theme)
     }
 
@@ -57,6 +60,12 @@ final class LauncherContainerViewController: UIViewController {
         addChild(overlay)
         fill(overlay.view, in: touchView)
         overlay.didMove(toParent: self)
+        self.overlay = overlay
+        apply(store.theme)
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: LauncherContainerViewController, _: UITraitCollection) in
+            controller.updateSystemStyle()
+        }
 
         store.$theme
             .dropFirst()
@@ -82,6 +91,25 @@ final class LauncherContainerViewController: UIViewController {
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in self?.state.isOpen = false }
             .store(in: &cancellables)
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // 設定画面の色の指定がウインドウに及んでも、iPhone の設定を見失わないように、シーンのほうも見張る
+        if let scene = view.window?.windowScene, scene !== observedScene {
+            observedScene = scene
+            scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in
+                self?.updateSystemStyle()
+            }
+        }
+        updateSystemStyle()
+    }
+
+    /// iPhone のダークモードの設定を読み取る
+    private func updateSystemStyle() {
+        let traits = view.window?.windowScene?.traitCollection ?? traitCollection
+        let isDark = traits.userInterfaceStyle == .dark
+        if store.systemIsDark != isDark { store.systemIsDark = isDark }
     }
 
     override func viewDidLayoutSubviews() {
@@ -110,7 +138,10 @@ final class LauncherContainerViewController: UIViewController {
     }
 
     private func apply(_ theme: ClipTheme) {
-        overrideUserInterfaceStyle = theme == .black ? .dark : .light
+        // この入れ物自身の色は決めない(決めると、iPhone の設定が読めなくなる)。中の画面だけに決める
+        let style: UIUserInterfaceStyle = theme == .black ? .dark : .light
+        content.overrideUserInterfaceStyle = style
+        overlay?.overrideUserInterfaceStyle = style
         history.isBlackTheme = theme == .black
         setNeedsStatusBarAppearanceUpdate()
     }

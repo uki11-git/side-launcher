@@ -59,18 +59,21 @@ struct LauncherOverlay: View {
         }
     }
 
+    /// 設定で選んだ種類の Liquid Glass
+    private var glass: Glass { store.glassStyle.glass }
+
     @ViewBuilder
     private var design: some View {
         let layout = state.layout
         let items = store.shown
         switch store.design {
         case .magnify:
-            CircleColumnDesign(layout: layout, items: items, theme: store.theme, open: open)
+            CircleColumnDesign(layout: layout, items: items, theme: store.theme, glass: glass, open: open)
         case .capsule:
             if store.usesDrawer {
-                DrawerDesign(layout: layout, items: items, theme: store.theme, isOpen: $state.isOpen, open: open)
+                DrawerDesign(layout: layout, items: items, theme: store.theme, glass: glass, isOpen: $state.isOpen, open: open)
             } else {
-                CapsuleDesign(layout: layout, items: items, theme: store.theme, open: open)
+                CapsuleDesign(layout: layout, items: items, theme: store.theme, glass: glass, open: open)
             }
         }
     }
@@ -95,23 +98,23 @@ struct LauncherOverlay: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffect(glass.interactive(), in: .capsule)
             .position(x: all.midX, y: all.midY)
             headerButton("trash", label: "選んだものを削除", rect: layout.header(1), color: .red, action: actions.deleteSelected)
                 .disabled(state.selectedCount == 0)
                 .opacity(state.selectedCount == 0 ? 0.45 : 1)
             headerButton("checkmark", label: "完了", rect: layout.header(0), color: store.theme.onStrong,
-                         glass: Glass.regular.tint(store.theme.strong).interactive(), action: actions.finishSelecting)
+                         tint: store.theme.strong, action: actions.finishSelecting)
         }
     }
 
     private func headerButton(_ symbol: String, label: String, rect: CGRect, color: Color? = nil,
-                              glass: Glass = Glass.regular.interactive(), action: @escaping () -> Void) -> some View {
+                              tint: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             CircleSymbol(symbol: symbol, side: rect.width, color: color ?? store.theme.ink)
         }
         .buttonStyle(.plain)
-        .glassEffect(glass, in: .circle)
+        .glassEffect((tint.map { glass.tint($0) } ?? glass).interactive(), in: .circle)
         .accessibilityLabel(label)
         .position(x: rect.midX, y: rect.midY)
     }
@@ -260,6 +263,7 @@ struct CapsuleDesign: View {
     let layout: LauncherLayout
     let items: [LauncherItem]
     let theme: ClipTheme
+    let glass: Glass
     let open: (LauncherItem) -> Void
 
     @State private var hot: LauncherTarget.Kind?
@@ -270,7 +274,7 @@ struct CapsuleDesign: View {
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .frame(width: frame.width, height: frame.height)
-                    .glassEffect(.regular, in: .capsule)
+                    .glassEffect(glass, in: .capsule)
                     .position(x: frame.midX, y: frame.midY)
                     .allowsHitTesting(false)
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -314,6 +318,7 @@ struct CircleColumnDesign: View {
     let layout: LauncherLayout
     let items: [LauncherItem]
     let theme: ClipTheme
+    let glass: Glass
     let open: (LauncherItem) -> Void
 
     @State private var hot: LauncherTarget.Kind?
@@ -331,7 +336,7 @@ struct CircleColumnDesign: View {
                 let rect = layout.circle(index, count: items.count)
                 let isHot = index == hotIndex
                 CircleSymbol(symbol: item.symbol, side: rect.width, color: isHot ? theme.onStrong : theme.ink)
-                    .glassEffect(isHot ? Glass.regular.tint(theme.strong) : Glass.regular, in: .circle)
+                    .glassEffect(isHot ? glass.tint(theme.strong) : glass, in: .circle)
                     .animation(.easeOut(duration: 0.12), value: isHot)
                     .launcherButton(item.title) { open(item) }
                     .position(x: rect.midX, y: rect.midY)
@@ -346,8 +351,8 @@ struct CircleColumnDesign: View {
     }
 
     private func chip(_ title: String, rect: CGRect) -> some View {
-        // 指で隠れないように、丸(半径 22)から少し離して置く
-        let gap = 22 * layout.scale + 14
+        // 親指で隠れないように、丸(半径 22)から十分に離して置く
+        let gap = 22 * layout.scale + 40
         let edge = rect.midX + inward * gap
         let room = max(60, layout.trailing ? edge - 16 : layout.size.width - edge - 16)
         return NameChip(title: title, theme: theme)
@@ -372,6 +377,7 @@ struct DrawerDesign: View {
     let layout: LauncherLayout
     let items: [LauncherItem]
     let theme: ClipTheme
+    let glass: Glass
     @Binding var isOpen: Bool
     let open: (LauncherItem) -> Void
 
@@ -398,7 +404,7 @@ struct DrawerDesign: View {
                 }
                 Color.clear
                     .frame(width: frame.width, height: frame.height)
-                    .glassEffect(isOpen ? Self.panelGlass : Glass.regular, in: .capsule)
+                    .glassEffect(isOpen ? Self.panelGlass : glass, in: .capsule)
                     .position(x: frame.midX, y: frame.midY)
                     .allowsHitTesting(false)
                 ForEach(Array(column.enumerated()), id: \.element.id) { index, item in
