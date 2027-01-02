@@ -21,8 +21,9 @@ struct LauncherSettingsView: View {
         NavigationStack {
             List {
                 designSection
-                themeSection
                 if store.design == .capsule { drawerSection }
+                glassSection
+                themeSection
                 historySection
                 itemsSection
                 candidateSection
@@ -77,14 +78,34 @@ struct LauncherSettingsView: View {
     }
 
     private var themeSection: some View {
-        Section("画面の色") {
-            Picker("画面の色", selection: $store.theme) {
-                ForEach(ClipTheme.allCases) { theme in
-                    Text(theme.title).tag(theme)
+        Section {
+            Picker("画面の色", selection: $store.appearance) {
+                ForEach(ClipAppearance.allCases) { appearance in
+                    Text(appearance.title).tag(appearance)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+        } header: {
+            Text("画面の色")
+        } footer: {
+            Text("「システム」は、iPhoneがライトモードのときはティファニーブルー、ダークモードのときは黒になります。")
+        }
+    }
+
+    private var glassSection: some View {
+        Section {
+            Picker("ガラスの種類", selection: $store.glassStyle) {
+                ForEach(LauncherGlass.allCases) { glass in
+                    Text(glass.title).tag(glass)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        } header: {
+            Text("ボタンのガラス(Liquid Glass)")
+        } footer: {
+            Text("「クリア」は、後ろがよく透けるガラスです。アプリの列と、右上のボタンに使います。")
         }
     }
 

@@ -58,6 +58,10 @@ class HistoryViewController: UITableViewController
     // 押してコピーするための受け取り役。行の選択(didSelectRowAt)に任せると、押している間に一覧が更新されたとき
     // (アプリを開いた直後の自動保存など)に、押したことが取り消されてしまう。そこで、一覧そのものでタップを受け取る。
     private var pressedItem: PasteboardItem?
+    /// 長押しのメニュー(Copy・Delete・Share)が出ているか。出ている間に外側を押したら、コピーせずにメニューを閉じるだけにする。
+    /// メニューは触れた時点で先に消えることがあるので、表示中かどうかを自分で覚えておく
+    private var isMenuOpen = false
+    private var menuCount = 0
     private lazy var copyTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleCopyTap(_:)))
         recognizer.delegate = self
@@ -66,7 +70,8 @@ class HistoryViewController: UITableViewController
     
     private lazy var statusAreaTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleStatusAreaTap(_:)))
-        recognizer.cancelsTouchesInView = false
+        // 反応するのは選択を終える場所だけなので、押したことを下の行に伝えない(行の選択が変わるのを防ぐ)
+        recognizer.cancelsTouchesInView = true
         recognizer.delegate = self
         return recognizer
     }()
@@ -117,6 +122,8 @@ class HistoryViewController: UITableViewController
         
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
+        
+        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.menuDidHide(_:)), name: UIMenuController.didHideMenuNotification, object: nil)
         
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
             self?.updateDataSource()
@@ -513,6 +520,9 @@ private extension HistoryViewController
         
         UIMenuController.shared.setTargetRect(targetRect, in: cell)
         UIMenuController.shared.setMenuVisible(true, animated: true)
+        
+        self.isMenuOpen = true
+        self.menuCount += 1
     }
     
     func startUpdating()
@@ -591,6 +601,16 @@ private extension HistoryViewController
         self.undoManager?.removeAllActions()
         
         self.stopUpdating()
+    }
+    
+    @objc func menuDidHide(_ notification: Notification)
+    {
+        // 外側を押したときは、その押した動きが「押してコピー」に届くまで、少しだけ覚えておく
+        let count = self.menuCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self = self, self.menuCount == count else { return }
+            self.isMenuOpen = false
+        }
     }
     
     @objc func willEnterForeground(_ notification: Notification)
@@ -853,6 +873,14 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         {
             self.pressedItem = nil
             
+            // 長押しのメニューが出ているときに外側を押したら、メニューを閉じるだけにする
+            if self.isMenuOpen
+            {
+                self.isMenuOpen = false
+                UIMenuController.shared.setMenuVisible(false, animated: true)
+                return false
+            }
+            
             // 選択中と、動いている一覧を止めるために触れたときは、コピーしない
             guard !self.tableView.isEditing, !self.tableView.isDecelerating,
                   let indexPath = self.tableView.indexPathForRow(at: touch.location(in: self.tableView))
@@ -870,8 +898,18 @@ extension HistoryViewController: UIGestureRecognizerDelegate
         // 右端の列があるのは、閉じた状態、開いた横向き、並べて表示したときの右側。
         // 時計と電池そのものを押すとコントロールセンターが開き、アプリには届かない。
         // 開いた縦向きでは、時計の列はなく、アプリの列のために空けた右端(LauncherLayout.extraRightInset)がその代わりになる。
-        let inset = max(window.safeAreaInsets.right, self.view.safeAreaInsets.right)
-        guard inset >= 40, touch.location(in: window).x >= window.bounds.width - inset else { return false }
+        // 向きによっては時計の列が左に来るので、左右のどちらにあるかも見る(LauncherLayout の hasRail・trailing と同じ決まり)。
+        let insets = window.safeAreaInsets
+        let x = touch.location(in: window).x
+        if max(insets.left, insets.right) >= 60, insets.left > insets.right
+        {
+            guard x <= insets.left else { return false }
+        }
+        else
+        {
+            let inset = max(insets.right, self.view.safeAreaInsets.right)
+            guard inset >= 40, x >= window.bounds.width - inset else { return false }
+        }
         
         // 同じ列に並ぶ「完了」やごみ箱などのボタンを押したときは、ボタンの動きを優先する。
         // (ボタンの入れ物が列全体に広がっていることがあるので、ボタンくらいの大きさのものだけを見る)
