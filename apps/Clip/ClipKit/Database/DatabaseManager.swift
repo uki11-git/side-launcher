@@ -371,6 +371,26 @@ public extension DatabaseManager
                     
                     if let sameItem = sameItem
                     {
+                        // 同じ内容をもう一度コピーしたときは、行を増やさずに、時刻(とアプリ名)だけを新しくする
+                        if let newDate = isRecopy ? Date() : copiedAt, sameItem == previousItem, sameItem.date < newDate
+                        {
+                            let oldDate = sameItem.date
+                            context.rollback() // 保存するつもりだった新しい項目を取り消す
+                            
+                            if let name = sourceApp ?? SourceAppStore.name(for: oldDate)
+                            {
+                                SourceAppStore.set(name, for: newDate)
+                            }
+                            sameItem.date = newDate
+                            context.transactionAuthor = Bundle.main.bundleIdentifier
+                            try context.save()
+                            SourceAppStore.remove(for: oldDate)
+                            
+                            let center = CFNotificationCenterGetDarwinNotifyCenter()
+                            CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
+                            throw PasteboardError.duplicateItem
+                        }
+                        
                         // アプリを先に開いて保存済みだったときは、そのときに分からなかったアプリ名だけを足す
                         if let sourceApp = sourceApp, SourceAppStore.name(for: sameItem.date) == nil
                         {
