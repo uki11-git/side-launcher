@@ -220,6 +220,7 @@ public extension DatabaseManager
 {
     private static let checkedChangeCountKey = "checkedPasteboardChangeCount"
     private static let checkedBootTimeKey = "checkedPasteboardBootTime"
+    private static let shortcutSaveCountKey = "pasteboardShortcutSaveCount"
     
     /// iPhone が起動した時刻(1970年からの秒)。取れなければ nil
     private static var bootTime: Double? {
@@ -239,16 +240,39 @@ public extension DatabaseManager
         return abs(current - saved) < 30
     }
     
-    /// まだ確かめていないコピーがあるか
+    /// 前に確かめてから、ショートカット経由で保存できた回数
+    var shortcutSaveCount: Int {
+        return UserDefaults.shared.integer(forKey: DatabaseManager.shortcutSaveCountKey)
+    }
+    
+    /// 前に確かめてから、コピーされた回数。分からなければ nil。画面が出ているときだけ正しい
+    var changesSinceCheck: Int? {
+        guard self.isCheckedSinceBoot,
+              let checked = UserDefaults.shared.object(forKey: DatabaseManager.checkedChangeCountKey) as? Int
+        else { return nil }
+        return UIPasteboard.general.changeCount - checked
+    }
+    
+    /// まだ確かめていないコピーがあるか。画面が出ているときに呼ぶ。
+    /// コピーされた回数と、ショートカット経由で保存できた回数が同じなら、全部保存済みとみなす。
+    /// 数が合わないときは、取りこぼしを防ぐため、確かめていないものとして扱う。
     var hasUncheckedPasteboard: Bool {
-        guard self.isCheckedSinceBoot else { return true }
-        return UserDefaults.shared.object(forKey: DatabaseManager.checkedChangeCountKey) as? Int != UIPasteboard.general.changeCount
+        guard let changes = self.changesSinceCheck else { return true }
+        return changes != 0 && changes != self.shortcutSaveCount
+    }
+    
+    /// ショートカット経由で保存できたときに呼ぶ。
+    /// 裏にいる間は changeCount を正しく受け取れないようなので、ここでは回数だけを数え、画面を開いたときに突き合わせる。
+    func didSaveFromShortcut()
+    {
+        UserDefaults.shared.set(self.shortcutSaveCount + 1, forKey: DatabaseManager.shortcutSaveCountKey)
     }
     
     func markPasteboardAsChecked(changeCount: Int)
     {
         UserDefaults.shared.set(changeCount, forKey: DatabaseManager.checkedChangeCountKey)
         UserDefaults.shared.set(DatabaseManager.bootTime, forKey: DatabaseManager.checkedBootTimeKey)
+        UserDefaults.shared.set(0, forKey: DatabaseManager.shortcutSaveCountKey)
     }
 }
 

@@ -52,11 +52,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         guard !UIPasteboard.general.hasImages else {
             // Our duplicate detection does not work for images,
             // so don't automatically save images upon returning to foreground.
+            // 自分用の追加: 画像は読まないと決めているので、確かめ済みにして、次からの回数の突き合わせを合わせる
+            DatabaseManager.shared.markPasteboardAsChecked(changeCount: UIPasteboard.general.changeCount)
             return
         }
         
         // 自分用の追加: 前に確かめたコピーのままなら、読まない(読むたびに「○○からペースト」と出るため)
-        guard DatabaseManager.shared.hasUncheckedPasteboard else { return }
+        guard DatabaseManager.shared.hasUncheckedPasteboard else {
+            DatabaseManager.shared.markPasteboardAsChecked(changeCount: UIPasteboard.general.changeCount)
+            return
+        }
+        
+        MonitorLog.didReadPasteboard(changes: DatabaseManager.shared.changesSinceCheck, saves: DatabaseManager.shared.shortcutSaveCount)
         
         DatabaseManager.shared.savePasteboard { (result) in
             do
@@ -73,6 +80,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
                 print("Failed to save clipboard upon returning to app.")
             }
         }
+    }
+    
+    func sceneWillResignActive(_ scene: UIScene)
+    {
+        // 自分用の追加: MyClip の中でコピーしたものは、保存の必要がない。離れる前に確かめ済みにしておく(中身は読まない)
+        guard DatabaseManager.shared.isStarted,
+              DatabaseManager.shared.hasUncheckedPasteboard,
+              UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping])
+        else { return }
+        DatabaseManager.shared.markPasteboardAsChecked(changeCount: UIPasteboard.general.changeCount)
     }
     
     func sceneDidEnterBackground(_ scene: UIScene)
