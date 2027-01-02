@@ -22,7 +22,7 @@ struct LauncherSettingsView: View {
             List {
                 designSection
                 themeSection
-                if store.design == .dial { dialSection }
+                if store.design == .capsule { drawerSection }
                 historySection
                 itemsSection
                 candidateSection
@@ -68,7 +68,7 @@ struct LauncherSettingsView: View {
                 Button {
                     store.design = design
                 } label: {
-                    row("\(design.title)(\(design.capacity)個)", symbol: design.symbol,
+                    row(design.title, symbol: design.symbol,
                         trailing: store.design == design ? "checkmark.circle.fill" : "circle")
                 }
                 .accessibilityAddTraits(store.design == design ? .isSelected : [])
@@ -88,18 +88,13 @@ struct LauncherSettingsView: View {
         }
     }
 
-    private var dialSection: some View {
+    private var drawerSection: some View {
         Section {
-            Picker("選び方", selection: $store.dialSlide) {
-                Text("輪を回す").tag(false)
-                Text("なぞる").tag(true)
-            }
-            .pickerStyle(.segmented)
-            Toggle("指を離したら、すぐ開く", isOn: $store.dialOpensOnLift)
+            Toggle("引き出しを使う", isOn: $store.usesDrawer)
         } header: {
-            Text("開いたままのダイヤルの動き")
+            Text("カプセルの一番下")
         } footer: {
-            Text("ボタンをポンと押して、ダイヤルを開いたままにしたときの動きです。ボタンから指を離さずになぞるときは、いつも「なぞる」になります。")
+            Text("オンにすると、列はアプリ\(LauncherStore.columnCount)個と引き出しのボタンになり、残りは引き出しに入ります。オフにすると、列にアプリが\(LauncherStore.fullColumnCount)個並びます。")
         }
     }
 
@@ -145,7 +140,7 @@ struct LauncherSettingsView: View {
                     editing = item
                 } label: {
                     row(item.title, symbol: item.symbol, trailing: "chevron.right")
-                        .opacity(index < store.design.capacity ? 1 : 0.4)
+                        .opacity(index < store.capacity ? 1 : 0.4)
                 }
             }
             .onMove { store.items.move(fromOffsets: $0, toOffset: $1) }
@@ -158,9 +153,9 @@ struct LauncherSettingsView: View {
     }
 
     private var itemsNote: String {
-        let place = store.design == .drawer
+        let place = store.showsDrawer
             ? "上から\(LauncherStore.columnCount)個が列に、残りが引き出しに出ます。"
-            : "「\(store.design.title)」では、上から\(store.design.capacity)個が出ます。薄い行は、今のデザインでは出ません。"
+            : "上から\(store.capacity)個が列に出ます。薄い行は、今の設定では出ません。"
         return place + "押すと名前とアイコンを変えられ、左へはらうと外せます。"
     }
 

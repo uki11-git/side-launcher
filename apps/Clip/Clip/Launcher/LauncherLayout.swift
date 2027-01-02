@@ -33,12 +33,6 @@ struct LauncherLayout: Equatable {
         return isTall ? 212 : 128
     }
 
-    /// ダイヤルの輪の上端。触れている間だけ出るので、ふだんの電池の位置に合わせる
-    var dialTop: CGFloat {
-        guard hasRail, trailing else { return top + 24 }
-        return isTall ? 164 : 116
-    }
-
     /// 時計や電池の列の中では、iOS 標準のボタンと同じく、画面の下から 24 まで使う
     var bottom: CGFloat { size.height - (hasRail ? 24 : max(insets.bottom, 24)) }
 
@@ -73,7 +67,7 @@ struct LauncherLayout: Equatable {
         CGRect(x: header(1).minX - 8 - 108, y: headerY - 22, width: 108, height: 44)
     }
 
-    // MARK: なぞると大きくなる列
+    // MARK: 丸の列
 
     func circle(_ index: Int, count: Int) -> CGRect {
         square(centerY: centerY + 60 * (CGFloat(index) - CGFloat(count - 1) / 2) * scale, side: 44 * scale)
@@ -110,18 +104,10 @@ struct LauncherLayout: Equatable {
         return CGRect(x: frame.minX + width * CGFloat(index % 3), y: frame.minY + 86 * scale * CGFloat(index / 3), width: width, height: 86 * scale)
     }
 
-    // MARK: ダイヤル
-
-    func dial(count: Int) -> DialShape { DialShape(layout: self, count: count) }
-
-    func dialButton(count: Int) -> CGRect {
-        square(centerY: centerY, side: 68 * scale)
-    }
-
     // MARK: 触れる範囲
 
     /// 何も開いていないときに、ボタンとして受け取る範囲。ここ以外は Clip の一覧に渡す
-    func touchAreas(design: LauncherDesign, count: Int, selecting: Bool) -> [CGRect] {
+    func touchAreas(design: LauncherDesign, drawer: Bool, count: Int, selecting: Bool) -> [CGRect] {
         // 右上のボタンは、下の一覧を押したいときの邪魔にならないように、広げすぎない
         var areas = [header(0), header(1)].map { $0.insetBy(dx: -4, dy: -4) }
         if selecting {
@@ -133,11 +119,8 @@ struct LauncherLayout: Equatable {
         case .magnify:
             areas += (0..<count).map { circle($0, count: count).insetBy(dx: -8, dy: -8) }
         case .capsule:
-            areas.append(capsule(rows: count).insetBy(dx: -8, dy: -7))
-        case .drawer:
-            areas.append(capsule(rows: Self.drawerRows(count: count)).insetBy(dx: -8, dy: -7))
-        case .dial:
-            areas.append(dialButton(count: count).insetBy(dx: -8, dy: -7))
+            let rows = drawer ? Self.drawerRows(count: count) : count
+            areas.append(capsule(rows: rows).insetBy(dx: -8, dy: -7))
         }
         return areas
     }
@@ -145,60 +128,5 @@ struct LauncherLayout: Equatable {
     /// 引き出しのデザインで、列に出す行の数(アプリと、引き出しのボタン)
     static func drawerRows(count: Int) -> Int {
         count > LauncherStore.columnCount ? LauncherStore.columnCount + 1 : count
-    }
-}
-
-/// ダイヤルの輪の大きさと位置
-struct DialShape: Equatable {
-    let center: CGPoint
-    let radius: CGFloat
-    let iconRadius: CGFloat
-    /// 隣のアプリとの角度
-    let step: Double
-    let hitRadius: CGFloat
-    let iconScale: CGFloat
-    let count: Int
-
-    init(layout: LauncherLayout, count: Int) {
-        self.count = count
-        let size = layout.size
-        let top = layout.dialTop
-        radius = max(60, min(250, size.width * 0.5, (size.height - top - 16) / 2))
-        center = CGPoint(x: size.width, y: min(size.height - 16 - radius, max(top + radius, layout.centerY)))
-        let few = count < 6
-        step = (few ? 31.0 : count == 6 ? 28.0 : 25.0) * .pi / 180
-        iconRadius = radius * (few ? 0.72 : count == 6 ? 0.75 : 0.78)
-        hitRadius = few ? 42 : count == 6 ? 38 : 34
-        iconScale = min(1.1, max(0.6, radius / 225)) * (few ? 1 : count == 6 ? 0.92 : 0.84)
-    }
-
-    var middle: Double { Double(count - 1) / 2 }
-    /// 真ん中の穴の大きさ
-    var hole: CGFloat { radius * 0.4 }
-
-    func circle(_ r: CGFloat) -> CGRect {
-        CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-    }
-
-    /// 真左を 0、下まわりを正とした角度
-    func angle(of point: CGPoint) -> Double {
-        atan2(Double(point.y - center.y), Double(max(12, center.x - point.x)))
-    }
-
-    func point(at angle: Double) -> CGPoint {
-        CGPoint(x: center.x - iconRadius * CGFloat(cos(angle)), y: center.y + iconRadius * CGFloat(sin(angle)))
-    }
-
-    func distance(from p: CGPoint, to index: Int, offset: Double) -> CGFloat {
-        let q = point(at: (Double(index) - offset) * step)
-        return hypot(p.x - q.x, p.y - q.y)
-    }
-
-    /// 輪を止めたままなぞったときに、指の下にあるアプリ。穴の中と、輪の外では nil
-    func index(under p: CGPoint) -> Int? {
-        let distance = hypot(p.x - center.x, p.y - center.y)
-        guard count > 0, distance > hole, distance < radius + 40 else { return nil }
-        let index = Int((angle(of: p) / step + middle).rounded())
-        return min(max(index, 0), count - 1)
     }
 }
