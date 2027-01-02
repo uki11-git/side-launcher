@@ -49,6 +49,15 @@ class HistoryViewController: UITableViewController
     var isBlackTheme = false {
         didSet { if self.isViewLoaded, self.isBlackTheme != oldValue { self.applyTheme() } }
     }
+    /// 履歴の時刻を、コピーした日時(秒まで)で出すか。false なら「3m」のような、今からどのくらい前か
+    var showsCopyDate = true {
+        didSet { if self.isViewLoaded, self.showsCopyDate != oldValue { self.tableView.reloadData() } }
+    }
+    private lazy var copyDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
     private let gradientViews = NSHashTable<GradientView>.weakObjects()
     private weak var placeholderView: RSTPlaceholderView?
     
@@ -497,7 +506,14 @@ private extension HistoryViewController
     
     func updateDate(for cell: ClippingTableViewCell, item: PasteboardItem)
     {
-        if Date().timeIntervalSince(item.date) < 2
+        if self.showsCopyDate
+        {
+            // 今年でなければ、年も出す
+            let isThisYear = Calendar.current.isDate(item.date, equalTo: Date(), toGranularity: .year)
+            self.copyDateFormatter.dateFormat = isThisYear ? "M/d HH:mm:ss" : "yyyy/M/d HH:mm:ss"
+            cell.dateLabel.text = self.copyDateFormatter.string(from: item.date)
+        }
+        else if Date().timeIntervalSince(item.date) < 2
         {
             cell.dateLabel.text = NSLocalizedString("now", comment: "")
         }

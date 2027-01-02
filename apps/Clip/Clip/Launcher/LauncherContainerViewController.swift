@@ -71,6 +71,9 @@ final class LauncherContainerViewController: UIViewController {
             .dropFirst()
             .sink { [weak self] theme in self?.apply(theme) }
             .store(in: &cancellables)
+        store.$showsCopyDate
+            .sink { [weak self] shows in self?.history.showsCopyDate = shows }
+            .store(in: &cancellables)
         store.$design
             .dropFirst()
             .sink { [weak self] _ in self?.state.isOpen = false }

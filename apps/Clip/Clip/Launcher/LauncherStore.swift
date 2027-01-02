@@ -119,6 +119,11 @@ final class LauncherStore: ObservableObject {
         didSet { refreshTheme() }
     }
 
+    /// 履歴の時刻を、コピーした日時(秒まで)で出すか
+    @Published var showsCopyDate: Bool {
+        didSet { Self.defaults.set(showsCopyDate, forKey: "showsCopyDate") }
+    }
+
     @Published var glassStyle: LauncherGlass {
         didSet { Self.defaults.set(glassStyle.rawValue, forKey: "launcherGlass") }
     }
@@ -140,6 +145,7 @@ final class LauncherStore: ObservableObject {
         let savedAppearance = Self.defaults.string(forKey: "clipAppearance").flatMap(ClipAppearance.init(rawValue:)) ?? .system
         appearance = savedAppearance
         theme = savedAppearance.theme(systemIsDark: false)
+        showsCopyDate = Self.defaults.object(forKey: "showsCopyDate") as? Bool ?? true
         glassStyle = Self.defaults.string(forKey: "launcherGlass").flatMap(LauncherGlass.init(rawValue:)) ?? .regular
         // didSet は init の中では呼ばれないので、引き継いだ結果をここで残す
         Self.defaults.set(design.rawValue, forKey: "launcherDesign")

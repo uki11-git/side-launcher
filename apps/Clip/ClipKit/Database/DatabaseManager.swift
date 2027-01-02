@@ -315,7 +315,8 @@ public extension DatabaseManager
     
     /// Saves the given item as a new clipping.
     /// Used by `savePasteboard` and by the "Save Clipping" shortcut action, which receives its content from Shortcuts instead of reading the pasteboard.
-    func save(itemProvider: NSItemProvider, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    /// - Parameter copiedAt: コピーされた時刻が分かっているとき。nil なら、保存した時刻を使う
+    func save(itemProvider: NSItemProvider, copiedAt: Date? = nil, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -339,11 +340,18 @@ public extension DatabaseManager
                     DatabaseManager.saveLock.lock()
                     defer { DatabaseManager.saveLock.unlock() }
                     
-                    if let previousItem = try context.fetch(fetchRequest).first
+                    let previousItem = try context.fetch(fetchRequest).first
+                    if let previousItem = previousItem
                     {
                         guard !pasteboardItem.hasSameContent(as: previousItem) else {
                             throw PasteboardError.duplicateItem
                         }
+                    }
+                    
+                    // 一覧は日時の順に並ぶので、直前の項目より古くなるときは使わない
+                    if let copiedAt = copiedAt, copiedAt > (previousItem?.date ?? .distantPast)
+                    {
+                        pasteboardItem.date = copiedAt
                     }
                     
                     guard let _ = pasteboardItem.preferredRepresentation else { throw PasteboardError.unsupportedItem }
