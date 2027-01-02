@@ -77,7 +77,8 @@ final class ClippingContent
         self.kind = kind
         self.title = title
         self.subtitle = subtitle
-        self.line = String((line ?? title).prefix(200)).split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+        let head = String((line ?? title).prefix(200))
+        self.line = head.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
         self.parts = parts
     }
     

@@ -175,7 +175,7 @@ class ClippingTableViewCell: UITableViewCell
         
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: content.topAnchor),
-            row.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8 + 12),
+            row.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             row.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             row.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
             lowest,
@@ -193,8 +193,9 @@ class ClippingTableViewCell: UITableViewCell
             self.infoView.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             
             self.thumbnailView.widthAnchor.constraint(equalToConstant: 80),
-            self.thumbnailView.heightAnchor.constraint(equalToConstant: 46),
-            
+            self.thumbnailView.heightAnchor.constraint(equalToConstant: 46)
+        ])
+        NSLayoutConstraint.activate([
             // 見た目は高さ 32、押せる範囲は 44
             self.partsView.topAnchor.constraint(equalTo: row.bottomAnchor, constant: -4),
             self.partsView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
