@@ -43,6 +43,11 @@ enum ThemeChoice: String, Codable, CaseIterable {
     case auto, light, dark
 }
 
+/// ウィジェットを押したときに開く表示。match = ウィジェットに合わせる(月・週・日) / month = いつも月
+enum WidgetOpen: String, Codable, CaseIterable {
+    case match, month
+}
+
 /// 背景の写真の明るさの決め方
 enum BgMode: String, Codable, CaseIterable {
     case auto, manual
@@ -245,6 +250,9 @@ struct WidgetPrefs: Codable, Equatable {
 
     /// 背景。"標準"(白・黒)か、色の名前か、"写真"
     var background: String = "標準"
+    /// 色の背景のときの文字の色。"auto" = 背景に合わせる、"white"・"black"、"custom" = themeInkHex の色
+    var themeInk: String = "auto"
+    var themeInkHex: String = "#ffffff"
     /// 標準の背景を、ダークモードで真っ黒にするか(false はグレー)
     var darkBlack: Bool = false
     /// 文字の大きさ("小"・"標準"・"大"・"特大"・"自動"・"数字で指定")
@@ -290,6 +298,10 @@ struct WidgetPrefs: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let bg = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "標準"
         background = (bg == WidgetPrefs.photo || WidgetPrefs.themes.contains(bg)) ? bg : "標準"
+        let ink = (try? c.decodeIfPresent(String.self, forKey: .themeInk)) ?? "auto"
+        themeInk = ["auto", "white", "black", "custom"].contains(ink) ? ink : "auto"
+        let inkHex = (try? c.decodeIfPresent(String.self, forKey: .themeInkHex)) ?? "#ffffff"
+        themeInkHex = AppSettings.isHex(inkHex) ? inkHex : "#ffffff"
         darkBlack = (try? c.decodeIfPresent(Bool.self, forKey: .darkBlack)) ?? false
         let sz = (try? c.decodeIfPresent(String.self, forKey: .size)) ?? "標準"
         size = (WidgetPrefs.sizes.contains(sz) || sz == WidgetPrefs.auto || sz == WidgetPrefs.custom) ? sz : "標準"
@@ -318,6 +330,18 @@ struct WidgetPrefs: Codable, Equatable {
         ahead = max(0, min(6, ah))
         twoWeekLayout = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekLayout)) ?? "list") == "focus" ? "focus" : "list"
         twoWeekPlace = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekPlace)) ?? "top") == "bottom" ? "bottom" : "top"
+    }
+}
+
+extension WidgetPrefs {
+    /// 色の背景のときに使う文字の色("#rrggbb")。背景に合わせるときは nil
+    var themeInkColor: String? {
+        switch themeInk {
+        case "white": return "#ffffff"
+        case "black": return "#1c1c1e"
+        case "custom": return themeInkHex
+        default: return nil
+        }
     }
 }
 
@@ -363,6 +387,8 @@ struct AppSettings: Codable, Equatable {
     var colors: [String: String] = [:]
     /// 前回、予定を追加したカレンダー
     var lastCal: String = ""
+    /// ウィジェットを押したときに開く表示(どのウィジェットにも効く)
+    var widgetOpen: WidgetOpen = .match
     /// ホーム画面のウィジェットの「一括設定」
     var widgets: WidgetPrefs = WidgetPrefs()
     /// ウィジェットごとの設定(ウィジェットの種類の名前 → 設定)
@@ -403,6 +429,7 @@ struct AppSettings: Codable, Equatable {
         let rawColors = (try? c.decodeIfPresent([String: String].self, forKey: .colors)) ?? [:]
         colors = rawColors.filter { AppSettings.isHex($0.value) }
         lastCal = (try? c.decodeIfPresent(String.self, forKey: .lastCal)) ?? ""
+        widgetOpen = (try? c.decodeIfPresent(WidgetOpen.self, forKey: .widgetOpen)) ?? .match
         widgets = (try? c.decodeIfPresent(WidgetPrefs.self, forKey: .widgets)) ?? WidgetPrefs()
         widgetEach = (try? c.decodeIfPresent([String: WidgetPrefs].self, forKey: .widgetEach)) ?? [:]
         widgetOwn = (try? c.decodeIfPresent([String].self, forKey: .widgetOwn)) ?? []

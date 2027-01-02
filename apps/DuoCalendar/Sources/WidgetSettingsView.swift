@@ -168,6 +168,17 @@ struct WidgetSettings: View {
         }
 
         Section {
+            Picker("開く画面", selection: store.binding(\.widgetOpen)) {
+                Text("ウィジェットに合わせる").tag(WidgetOpen.match)
+                Text("いつも月ビュー").tag(WidgetOpen.month)
+            }
+        } header: {
+            Text("ウィジェットを押したとき")
+        } footer: {
+            Text("「ウィジェットに合わせる」では、「今日の時間割」は日ビュー、「週カレンダー」は週ビュー、ほかは月ビューを開きます。どちらの設定でも、日付を押せるウィジェットでは、月ビューにその日の予定も出します。")
+        }
+
+        Section {
             ForEach(DuoWidgetKind.allCases) { kind in
                 NavigationLink {
                     WidgetPrefsEditor(kind: kind)
@@ -352,6 +363,17 @@ struct WidgetPrefsEditor: View {
                 }
                 Text("写真").tag(WidgetPrefs.photo)
             }
+            if WidgetPrefs.themes.contains(background) {
+                Picker("文字の色", selection: bind(\.themeInk)) {
+                    Text("自動(背景に合わせる)").tag("auto")
+                    Text("白").tag("white")
+                    Text("黒").tag("black")
+                    Text("カスタム").tag("custom")
+                }
+                if current.themeInk == "custom" {
+                    ColorPicker("文字の色を選ぶ", selection: themeInkPick, supportsOpacity: false)
+                }
+            }
             if background == WidgetPrefs.standard {
                 Picker("ダークモードの色", selection: bind(\.darkBlack)) {
                     Text("グレー").tag(false)
@@ -379,7 +401,19 @@ struct WidgetPrefsEditor: View {
         }
     }
 
+    private var themeInkPick: Binding<Color> {
+        Binding(
+            get: { Color(uiColor: UIColor(hex: self.current.themeInkHex)) },
+            set: { value in
+                let hex = UIColor(value).hexString
+                self.change { $0.themeInkHex = hex }
+            })
+    }
+
     private var backgroundNote: String {
+        if WidgetPrefs.themes.contains(current.background) {
+            return "色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。「白」「黒」「カスタム」の文字は、ライトでもダークでも同じ色で出ます。日曜・土曜・今日の色と、予定の色の帯の文字は変わりません。板は、時刻つきの予定の下に敷きます。"
+        }
         let text = "「ダークモードの色」は、標準の背景のときに選べます。色の背景は、iPhone のライト・ダークに合わせて濃さが変わります。板は、色や写真の背景のときに、時刻つきの予定の下に敷きます。"
         return text
     }

@@ -1386,6 +1386,10 @@ final class CalendarStore {
         if let text = items.first(where: { $0.name == "view" })?.value, let mode = ViewMode(rawValue: text), mode != .month {
             first = mode
         }
+        // 設定が「いつも月」なら、ウィジェットから開いたときは週や日の表示にしない
+        if settings.widgetOpen == .month && items.contains(where: { $0.name == "from" && $0.value == "widget" }) {
+            first = nil
+        }
 
         dismissModal()
         closePanel()

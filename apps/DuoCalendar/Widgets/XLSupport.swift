@@ -243,6 +243,8 @@ struct XLLook {
     /// 写真の背景か。photoWhite = そのとき文字が白か
     var photo: Bool = false
     var photoWhite: Bool = true
+    /// 2 週間カレンダーの、日ごとの札の上に書く色(今日・日曜・土曜)。札の明るさが背景と違うときだけ入る
+    var cardTones: [String]? = nil
 
     static func make(_ background: String, dark: Bool, photoWhite: Bool = true, photoText: Double = 1) -> XLLook {
         if background == WidgetPrefs.photo {
@@ -260,11 +262,11 @@ struct XLLook {
                 photo: true,
                 photoWhite: photoWhite)
         }
-        if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
+        if let theme = WeekCalendarBuilder.theme(background) {
             let deep = theme.deep
             // 文字の色は、ライトとダークでそれぞれの地に合わせたもの
             let tones = dark ? theme.dark : theme.light
-            return XLLook(
+            var made = XLLook(
                 groundTop: WColor(theme.light[0], theme.dark[0]),
                 groundBottom: WColor(theme.light[1], theme.dark[1]),
                 ink: WColor(theme.light[2], theme.dark[2]),
@@ -273,6 +275,10 @@ struct XLLook {
                 onAccent: deep ? "#1c2950" : "#ffffff",
                 sunday: tones[4],
                 saturday: tones[5])
+            if let light = theme.inkIsLight, light != (dark || deep) {
+                made.cardTones = Array((light ? theme.dark : theme.light)[3...5])
+            }
+            return made
         }
         // 今日の目印は、アプリと同じ青
         return XLLook(

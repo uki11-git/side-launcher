@@ -110,10 +110,16 @@ final class TwoWeeksXLBuilder {
             let veil: UIColor = options.photoWhite ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 1, alpha: 0.6)
             cardColor = WColor(veil)
             plainToday = false
-        } else if let theme = WeekCalendarBuilder.THEMES[options.background] {
+        } else if let theme = WeekCalendarBuilder.theme(options.background) {
             let a: Double = theme.deep ? 0.13 : 0.62
             let b: Double = theme.deep ? 0.1 : 0.12
-            cardColor = WColor(light: UIColor(white: 1, alpha: CGFloat(a)), dark: UIColor(white: 1, alpha: CGFloat(b)))
+            var light = UIColor(white: 1, alpha: CGFloat(a))
+            var dark = UIColor(white: 1, alpha: CGFloat(b))
+            // 設定で決めた文字の色が背景と似た明るさのときは、札のほうを逆の明るさにして読めるようにする
+            if theme.whiteOnLight && !theme.deep { light = UIColor(white: 0, alpha: 0.45) }
+            if !theme.whiteOnLight && theme.deep { light = UIColor(white: 1, alpha: 0.72) }
+            if !theme.whiteOnDark { dark = UIColor(white: 1, alpha: 0.72) }
+            cardColor = WColor(light: light, dark: dark)
             plainToday = false
         } else {
             cardColor = WColor(light: UIColor(hex: "#8e8e93", alpha: 0.13), dark: UIColor(hex: "#8e8e93", alpha: 0.2))
@@ -465,7 +471,8 @@ final class TwoWeeksXLBuilder {
         let wd = D.weekday(d)
         let colored = isToday(d) ? !plainToday : (wd == 0 || wd == 6)
         if colored {
-            let hex = isToday(d) ? look.accentText : (wd == 0 ? look.sunday : look.saturday)
+            let tones = look.cardTones ?? [look.accentText, look.sunday, look.saturday]
+            let hex = isToday(d) ? tones[0] : (wd == 0 ? tones[1] : tones[2])
             XL.drawText(back, text, x, y, w, h, true, size, color(hex), align)
         } else {
             XL.drawText(ink2, text, x, y, w, h, true, size, ink(), align)
