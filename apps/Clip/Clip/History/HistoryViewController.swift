@@ -90,6 +90,19 @@ class HistoryViewController: UITableViewController
     /// 左へスワイプして、削除ボタンが出ているか。出ている間に行を押したら、コピーせずに閉じるだけにする
     private var isSwipeOpen = false
     private var swipeClosedDate = Date.distantPast
+    /// この距離まで左へ引いて離すと、削除ボタンを押さなくても削除する。
+    /// iOS 標準の「最後まで引くと実行」は行の幅に比例し、開いた横向きでは引く量が多すぎるので、幅に関係なく決める
+    private static let swipeDeleteDistance: CGFloat = 200
+    private var swipedItem: PasteboardItem?
+    private var isPastSwipeDistance = false
+    private let swipeFeedbackGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private lazy var swipeDistanceRecognizer: UIPanGestureRecognizer = {
+        let recognizer = UIPanGestureRecognizer(target: self, action: #selector(HistoryViewController.handleSwipeDistance(_:)))
+        // 距離を見るだけ。一覧のスクロールや、標準のスワイプの邪魔をしない
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = self
+        return recognizer
+    }()
     private lazy var copyTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(HistoryViewController.handleCopyTap(_:)))
         recognizer.delegate = self
@@ -188,6 +201,7 @@ class HistoryViewController: UITableViewController
         self.tableView.allowsMultipleSelectionDuringEditing = true
         self.tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(HistoryViewController.handleLongPress(_:))))
         self.tableView.addGestureRecognizer(self.copyTapRecognizer)
+        self.tableView.addGestureRecognizer(self.swipeDistanceRecognizer)
         self.updateBarButtons()
         self.applyTheme()
         
@@ -333,7 +347,7 @@ private extension HistoryViewController
                 self.tableView.isUserInteractionEnabled = true
                 completionHandler?()
             }
-            self.setMarkedForDeletion(true, for: items)
+            self.setMarkedForDeletion(true, for: items.filter { !$0.isMarkedForDeletion })
             DatabaseManager.shared.persistentContainer.viewContext.processPendingChanges() // ここで一覧から行が消える
             CATransaction.commit()
         })
@@ -684,6 +698,7 @@ extension HistoryViewController
         let action = UIContextualAction(style: .destructive, title: "削除") { [weak self] (_, _, completionHandler) in
             guard let self = self else { return completionHandler(false) }
             // 行は指で左へ引かれていて重ならないので、中身を先に消さずに、そのまま外す
+            guard !item.isMarkedForDeletion else { return completionHandler(true) }
             self.setMarkedForDeletion(true, for: [item])
             DatabaseManager.shared.persistentContainer.viewContext.processPendingChanges()
             completionHandler(true)
@@ -986,6 +1001,44 @@ private extension HistoryViewController
         self.present(alertController, animated: true)
     }
     
+    @objc func handleSwipeDistance(_ gestureRecognizer: UIPanGestureRecognizer)
+    {
+        let translation = gestureRecognizer.translation(in: self.tableView)
+        
+        switch gestureRecognizer.state
+        {
+        case .began:
+            let location = gestureRecognizer.location(in: self.tableView)
+            let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+            self.swipedItem = self.tableView.indexPathForRow(at: start).flatMap { self.item(at: $0) }
+            self.isPastSwipeDistance = false
+            self.swipeFeedbackGenerator.prepare()
+            
+        case .changed:
+            // 離せば削除される所まで来たこと(と、戻したこと)を、振動で知らせる
+            let isPast = self.isSwipeOpen && -translation.x >= HistoryViewController.swipeDeleteDistance
+            if isPast != self.isPastSwipeDistance
+            {
+                self.isPastSwipeDistance = isPast
+                self.swipeFeedbackGenerator.impactOccurred()
+            }
+            
+        case .ended:
+            let isPast = -translation.x >= HistoryViewController.swipeDeleteDistance
+            guard isPast, let item = self.swipedItem else { break }
+            self.swipedItem = nil
+            
+            // 標準の「最後まで引くと実行」が先に動いたときは、二重に削除しないように、その後で確かめる
+            DispatchQueue.main.async {
+                guard self.isSwipeOpen, !self.isSelecting, !item.isDeleted, item.managedObjectContext != nil, !item.isMarkedForDeletion else { return }
+                self.removeItems([item])
+            }
+            
+        case .cancelled, .failed: self.swipedItem = nil
+        default: break
+        }
+    }
+    
     @objc func handleStatusAreaTap(_ gestureRecognizer: UITapGestureRecognizer)
     {
         guard self.isSelecting, self.presentedViewController == nil else { return }
@@ -1061,6 +1114,21 @@ extension HistoryViewController: UIPopoverPresentationControllerDelegate
 // 自分用の追加: 右端の列の空いているところを押したかどうかの判定
 extension HistoryViewController: UIGestureRecognizerDelegate
 {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool
+    {
+        return gestureRecognizer === self.swipeDistanceRecognizer
+    }
+    
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool
+    {
+        guard gestureRecognizer === self.swipeDistanceRecognizer else { return true }
+        
+        // 左へ引いたときだけ。上の面の上では受け取らない
+        let velocity = self.swipeDistanceRecognizer.velocity(in: self.tableView)
+        return !self.isSelecting && velocity.x < 0 && abs(velocity.x) > abs(velocity.y)
+            && !self.isInCurrentView(gestureRecognizer.location(in: self.currentView))
+    }
+    
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool
     {
         if gestureRecognizer === self.copyTapRecognizer
