@@ -101,11 +101,16 @@ class LocationManager: NSObject, ObservableObject
         }
         
         self.locationManager.startUpdatingLocation()
+        
+        // 自分用の追加: 再起動のあとや、iOS に止められたあとは、上の仕組みだけでは自動で起動しない。
+        // 大きく移動したときの知らせも受けるようにして、そのとき iOS に裏で起動し直してもらう。
+        self.locationManager.startMonitoringSignificantLocationChanges()
     }
     
     func stop()
     {
         self.locationManager.stopUpdatingLocation()
+        self.locationManager.stopMonitoringSignificantLocationChanges()
         self.status = nil
     }
 }

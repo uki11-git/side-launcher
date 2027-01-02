@@ -41,10 +41,12 @@ class ApplicationMonitor
 
 extension ApplicationMonitor
 {
-    func start()
+    func start(launchedByLocation: Bool = false)
     {
         guard !self.isMonitoring else { return }
         self.isMonitoring = true
+        
+        MonitorLog.didLaunch(byLocation: launchedByLocation)
         
         self.cancelApplicationQuitNotification() // Cancel any notifications from a previous launch.
         self.scheduleApplicationQuitNotification()
@@ -74,13 +76,16 @@ private extension ApplicationMonitor
     
     func scheduleApplicationQuitNotification()
     {
-        let delay = 5 as TimeInterval
+        // 自分用の変更: 元は5秒ごとに入れ直し、6秒で通知していた。裏では入れ直しが少し遅れることがあり、
+        // 動いているのに通知が出るおそれがあるので、20秒ごとに入れ直し、2分途切れたら通知する
+        let delay = 20 as TimeInterval
+        let limit = 120 as TimeInterval
         
         let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("App Stopped Running", comment: "")
-        content.body = NSLocalizedString("Tap this notification to resume monitoring your clipboard.", comment: "")
+        content.title = "MyClipが止まっています"
+        content.body = "押すと、コピーの見張りを再開します。"
         
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay + 1, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: limit, repeats: false)
         
         let request = UNNotificationRequest(identifier: UserNotification.appStoppedRunning.rawValue, content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(request)
@@ -88,6 +93,9 @@ private extension ApplicationMonitor
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
             // If app is still running at this point, we schedule another notification with same identifier.
             // This prevents the currently scheduled notification from displaying, and starts another countdown timer.
+            MonitorLog.isAlive(expectedInterval: delay)
+            // 動いているので、出てしまった通知があれば消す
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [UserNotification.appStoppedRunning.rawValue])
             self.scheduleApplicationQuitNotification()
         }
     }
@@ -95,6 +103,7 @@ private extension ApplicationMonitor
     func cancelApplicationQuitNotification()
     {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [UserNotification.appStoppedRunning.rawValue])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [UserNotification.appStoppedRunning.rawValue])
     }
     
     func sendNotification(title: String, message: String)
