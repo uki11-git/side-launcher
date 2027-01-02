@@ -28,7 +28,7 @@ enum MonitorLog
             if self.defaults.string(forKey: self.buildKey) != build { reason = "アプリの更新" }
             else if self.defaults.bool(forKey: self.terminatedKey) { reason = "終了の合図あり(強制終了など)" }
             else if bootDate > last { reason = "iPhoneの再起動" }
-            else { reason = "合図なし(iOSによる停止か、クラッシュ)" }
+            else { reason = "合図なし(上へ払って終了、iOSによる停止、クラッシュのどれか)" }
             self.add("\(self.text(last)) に停止、\(self.text(now)) に\(byLocation ? "自動で" : "")起動: \(reason)")
         }
         
@@ -50,6 +50,16 @@ enum MonitorLog
             }
         }
         self.defaults.set(now, forKey: self.aliveKey)
+    }
+    
+    private static var didOpen = false
+    
+    /// 画面を開いたときに呼ぶ。起動してから最初の1回だけ残す(裏で起動したのか、自分で開いたのかを見分けるため)
+    static func didOpenScreen()
+    {
+        guard !self.didOpen else { return }
+        self.didOpen = true
+        self.add("\(self.text(Date())) に、起動後はじめて画面を開いた")
     }
     
     static func willTerminate()
