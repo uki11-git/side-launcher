@@ -68,18 +68,14 @@ class LocationManager: NSObject, ObservableObject
     override init()
     {
         self.locationManager = CLLocationManager()
-        self.locationManager.distanceFilter = CLLocationDistanceMax
+        
+        // 自分用の変更: 元は distanceFilter が最大、精度は最も粗い値(Reduced)だった。
+        // iOS 16.4 以降は、その設定で大きな移動の検知も併用すると、アプリが裏で一時停止されることがある。
+        // Apple の技術者が示した「止められない条件」(距離の絞り込みなし、精度は 100m 以上)に合わせる。
+        self.locationManager.distanceFilter = kCLDistanceFilterNone
+        self.locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         self.locationManager.pausesLocationUpdatesAutomatically = false
         self.locationManager.allowsBackgroundLocationUpdates = true
-        
-        if #available(iOS 14.0, *)
-        {
-            self.locationManager.desiredAccuracy = kCLLocationAccuracyReduced
-        }
-        else
-        {
-            self.locationManager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-        }
         
         super.init()
         
