@@ -14,7 +14,7 @@ enum MonitorLog
     }
     
     /// 起動したときに呼ぶ。前回どのように終わったかを推し量って残す
-    static func didLaunch()
+    static func didLaunch(byLocation: Bool)
     {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let now = Date()
@@ -29,7 +29,7 @@ enum MonitorLog
             else if self.defaults.bool(forKey: self.terminatedKey) { reason = "終了の合図あり(強制終了など)" }
             else if bootDate > last { reason = "iPhoneの再起動" }
             else { reason = "合図なし(iOSによる停止か、クラッシュ)" }
-            self.add("\(self.text(last)) に停止、\(self.text(now)) に起動: \(reason)")
+            self.add("\(self.text(last)) に停止、\(self.text(now)) に\(byLocation ? "自動で" : "")起動: \(reason)")
         }
         
         self.defaults.set(build, forKey: self.buildKey)

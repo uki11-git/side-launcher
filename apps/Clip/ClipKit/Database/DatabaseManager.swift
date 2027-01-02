@@ -219,15 +219,36 @@ public class DatabaseManager
 public extension DatabaseManager
 {
     private static let checkedChangeCountKey = "checkedPasteboardChangeCount"
+    private static let checkedBootTimeKey = "checkedPasteboardBootTime"
+    
+    /// iPhone が起動した時刻(1970年からの秒)。取れなければ nil
+    private static var bootTime: Double? {
+        var time = timeval()
+        var size = MemoryLayout<timeval>.stride
+        guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return nil }
+        return Double(time.tv_sec)
+    }
+    
+    /// 最後に確かめたあと、iPhone が再起動していないか。
+    /// changeCount は再起動で数え直しになり、前の数と偶然重なることがあるので、再起動をまたいだ記録は使わない。
+    /// 時計の自動補正で起動時刻は少し動くため、30秒までの差は同じ起動とみなす。
+    private var isCheckedSinceBoot: Bool {
+        guard let current = DatabaseManager.bootTime,
+              let saved = UserDefaults.shared.object(forKey: DatabaseManager.checkedBootTimeKey) as? Double
+        else { return false }
+        return abs(current - saved) < 30
+    }
     
     /// まだ確かめていないコピーがあるか
     var hasUncheckedPasteboard: Bool {
+        guard self.isCheckedSinceBoot else { return true }
         return UserDefaults.shared.object(forKey: DatabaseManager.checkedChangeCountKey) as? Int != UIPasteboard.general.changeCount
     }
     
     func markPasteboardAsChecked(changeCount: Int)
     {
         UserDefaults.shared.set(changeCount, forKey: DatabaseManager.checkedChangeCountKey)
+        UserDefaults.shared.set(DatabaseManager.bootTime, forKey: DatabaseManager.checkedBootTimeKey)
     }
 }
 

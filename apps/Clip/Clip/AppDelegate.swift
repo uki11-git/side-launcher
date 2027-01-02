@@ -34,7 +34,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         
         DatabaseManager.shared.prepare() { printError(from: $0, title: "Database Error:") }
         
-        ApplicationMonitor.shared.start()
+        ApplicationMonitor.shared.start(launchedByLocation: launchOptions?[.location] != nil)
         
         #if targetEnvironment(simulator)
         // 見た目の確認用: シミュレーターで CLIP_DEMO を付けて起動したときだけ、見本の履歴を入れる

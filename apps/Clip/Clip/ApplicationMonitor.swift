@@ -41,12 +41,12 @@ class ApplicationMonitor
 
 extension ApplicationMonitor
 {
-    func start()
+    func start(launchedByLocation: Bool = false)
     {
         guard !self.isMonitoring else { return }
         self.isMonitoring = true
         
-        MonitorLog.didLaunch()
+        MonitorLog.didLaunch(byLocation: launchedByLocation)
         
         self.cancelApplicationQuitNotification() // Cancel any notifications from a previous launch.
         self.scheduleApplicationQuitNotification()
