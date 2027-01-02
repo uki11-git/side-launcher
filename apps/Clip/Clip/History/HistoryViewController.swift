@@ -445,18 +445,11 @@ private extension HistoryViewController
         let attributes: [NSAttributedString.Key: Any] = [.foregroundColor: ink]
         navigationBar.tintColor = ink
         
-        // 選択中は、見出し(○件を選択)の右にボタンが3つ並ぶので、文字を小さくして場所を空ける
-        var largeAttributes = attributes
-        if self.usesLauncher, self.isSelecting
-        {
-            largeAttributes[.font] = UIFont.systemFont(ofSize: 24, weight: .bold)
-        }
-        
         let standardAppearance = navigationBar.standardAppearance
         standardAppearance.configureWithOpaqueBackground()
         standardAppearance.backgroundColor = self.theme.background
         standardAppearance.titleTextAttributes = attributes
-        standardAppearance.largeTitleTextAttributes = largeAttributes
+        standardAppearance.largeTitleTextAttributes = attributes
         standardAppearance.shadowImage = nil
         navigationBar.standardAppearance = standardAppearance
         
@@ -464,7 +457,7 @@ private extension HistoryViewController
         {
             scrollEdgeAppearance.configureWithTransparentBackground()
             scrollEdgeAppearance.titleTextAttributes = attributes
-            scrollEdgeAppearance.largeTitleTextAttributes = largeAttributes
+            scrollEdgeAppearance.largeTitleTextAttributes = attributes
             navigationBar.scrollEdgeAppearance = scrollEdgeAppearance
         }
     }
@@ -875,11 +868,12 @@ private extension HistoryViewController
     {
         let size = self.view.bounds.size
         let top = self.view.safeAreaInsets.top
-        // 向きを変えている途中は、前の向きの余白がまだ残っていることがある。一番大きい値を覚えたままにすると、
+        // ランチャーと重ねるときは標準の見出しを使わないので、余白は動かない。いつも今の値に合わせる。
+        // 標準の見出しを使うときは、向きを変えている途中に、前の向きの余白がまだ残っていることがある。一番大きい値を覚えたままにすると、
         // 上の面が下がりすぎて、一番上の行が隠れてしまう。そこで、一覧が一番上にあるときは、いつも今の値に合わせ直す。
         // 下へ動かしているときに小さくなるのは、見出しが縮んだだけなので、合わせない
         let isAtTop = self.tableView.contentOffset.y <= 1 - self.tableView.adjustedContentInset.top
-        if size != self.layoutSize || isAtTop || top > self.expandedTop
+        if self.usesLauncher || size != self.layoutSize || isAtTop || top > self.expandedTop
         {
             self.layoutSize = size
             self.expandedTop = top
@@ -902,6 +896,12 @@ private extension HistoryViewController
             self.currentViewSpacer.isUserInteractionEnabled = false
             self.currentViewSpacer.frame = CGRect(x: 0, y: 0, width: size.width, height: spacing)
             self.tableView.tableHeaderView = self.currentViewSpacer // 高さを変えたときは、入れ直さないと反映されない
+        }
+        
+        // 右端のスクロールの印が、見出しや上の面の横に出ないように、一覧の始まりに合わせる
+        if abs(self.tableView.verticalScrollIndicatorInsets.top - spacing) > 0.5
+        {
+            self.tableView.verticalScrollIndicatorInsets.top = spacing
         }
         
         // 表はあとから行を足すので、上の面の手前に来た行があれば、順番を直す(下に隠れた行のボタンを押さないように)
@@ -976,7 +976,6 @@ private extension HistoryViewController
     {
         self.isSelecting = selecting
         self.tableView.setEditing(selecting, animated: true)
-        self.applyNavigationBarColors()
         self.tableView.reloadData()
         self.updateBarButtons()
     }

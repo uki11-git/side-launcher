@@ -36,6 +36,7 @@ struct LauncherOverlay: View {
         ZStack(alignment: .topLeading) {
             Color.clear
             if state.layout.size.width > 0 {
+                title(state.layout)
                 if state.isSelecting {
                     selectionHeader(state.layout)
                 } else {
@@ -76,6 +77,24 @@ struct LauncherOverlay: View {
                 CapsuleDesign(layout: layout, items: items, theme: store.theme, glass: glass, open: open)
             }
         }
+    }
+
+    // MARK: 見出し
+
+    /// 一覧を動かしても、向きを変えても、いつも左上の同じ段に出す
+    private func title(_ layout: LauncherLayout) -> some View {
+        let rect = layout.title(selecting: state.isSelecting)
+        let text = !state.isSelecting ? "MyClip" : state.selectedCount > 0 ? "\(state.selectedCount)件を選択" : "選択"
+        // 選択中は、右にボタンが3つ並ぶので、文字を小さくして場所を空ける
+        return Text(text)
+            .font(.system(size: state.isSelecting ? 24 : 34, weight: .bold))
+            .foregroundStyle(store.theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(width: rect.width, height: rect.height, alignment: .leading)
+            .position(x: rect.midX, y: rect.midY)
+            .allowsHitTesting(false)
+            .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: 一覧の右上のボタン

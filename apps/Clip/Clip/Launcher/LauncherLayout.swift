@@ -65,6 +65,13 @@ struct LauncherLayout: Equatable {
         CGRect(x: listRight - 44 - 52 * CGFloat(index), y: headerY - 22, width: 44, height: 44)
     }
 
+    /// 見出し「MyClip」か「○件を選択」。右上のボタンと同じ段の、一番左
+    func title(selecting: Bool) -> CGRect {
+        let x = insets.left + 20
+        let right = (selecting ? selectAll.minX : header(1).minX) - 8
+        return CGRect(x: x, y: headerY - 22, width: max(0, right - x), height: 44)
+    }
+
     /// 選択中だけ出す「すべて選択」
     var selectAll: CGRect {
         CGRect(x: header(1).minX - 8 - 108, y: headerY - 22, width: 108, height: 44)

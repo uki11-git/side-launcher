@@ -39,6 +39,8 @@ final class LauncherContainerViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        // iOS 標準の見出しは、スクロールや向きで大きさと場所が変わる。使わずに、LauncherOverlay が決まった場所に描く
+        content.setNavigationBarHidden(true, animated: false)
         addChild(content)
         fill(content.view, in: view)
         content.didMove(toParent: self)
