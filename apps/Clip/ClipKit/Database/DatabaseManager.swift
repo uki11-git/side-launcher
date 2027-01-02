@@ -316,7 +316,8 @@ public extension DatabaseManager
     /// Saves the given item as a new clipping.
     /// Used by `savePasteboard` and by the "Save Clipping" shortcut action, which receives its content from Shortcuts instead of reading the pasteboard.
     /// - Parameter copiedAt: コピーされた時刻が分かっているとき。nil なら、保存した時刻を使う
-    func save(itemProvider: NSItemProvider, copiedAt: Date? = nil, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    /// - Parameter sourceApp: コピーしたときに開いていたアプリの名前が分かっているとき
+    func save(itemProvider: NSItemProvider, copiedAt: Date? = nil, sourceApp: String? = nil, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -355,6 +356,12 @@ public extension DatabaseManager
                     }
                     
                     guard let _ = pasteboardItem.preferredRepresentation else { throw PasteboardError.unsupportedItem }
+                    
+                    // 保存すると一覧がすぐ更新されるので、その前に残しておく
+                    if let sourceApp = sourceApp
+                    {
+                        SourceAppStore.set(sourceApp, for: pasteboardItem.date)
+                    }
                     
                     context.transactionAuthor = Bundle.main.bundleIdentifier
                     try context.save()
@@ -427,5 +434,38 @@ private extension PasteboardItem
             let normalized = string.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             return String(String.UnicodeScalarView(normalized.unicodeScalars.filter { !invisible.contains($0) })).trimmingCharacters(in: .whitespacesAndNewlines)
         }.filter { !$0.isEmpty })
+    }
+}
+
+/// 自分用の追加: コピーしたときに開いていたアプリの名前。
+/// 履歴の保存先(Core Data)に項目を足すと、今ある履歴の移行が要る。元の部品(Roxas)の移行処理はこのアプリの構成に合わず、
+/// 履歴を開けなくなるおそれがあるので、保存先の形は変えずに、項目の日時と組にして別に残す。
+public enum SourceAppStore
+{
+    private static let key = "clippingSourceApps"
+    private static let limit = 500
+    
+    private static func itemKey(_ date: Date) -> String
+    {
+        return String(date.timeIntervalSinceReferenceDate)
+    }
+    
+    public static func name(for date: Date) -> String?
+    {
+        return (UserDefaults.shared.dictionary(forKey: self.key) as? [String: String])?[self.itemKey(date)]
+    }
+    
+    static func set(_ name: String, for date: Date)
+    {
+        var names = UserDefaults.shared.dictionary(forKey: self.key) as? [String: String] ?? [:]
+        names[self.itemKey(date)] = name
+        
+        if names.count > self.limit
+        {
+            let oldKeys = names.keys.sorted { (Double($0) ?? 0) < (Double($1) ?? 0) }.prefix(names.count - self.limit)
+            oldKeys.forEach { names[$0] = nil }
+        }
+        
+        UserDefaults.shared.set(names, forKey: self.key)
     }
 }
