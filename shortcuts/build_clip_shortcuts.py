@@ -5,12 +5,13 @@
 アプリを指す3か所(バンドルID・チームID・アプリ名)だけを MyClip のものに置き換える。
 通知のきっかけ、種類の判定、保存の手順は元のまま。
 最初に「現在のアプリを取得」を足し、その名前を「コピー元のアプリ」(MyClip 1.8.1 以降)として渡す。
+画像のときは、画像用のアクション(MyClip 1.9 以降)に渡す。
 
 使い方:  python3 build_clip_shortcuts.py <チームID> [出力フォルダ]
 チームIDは Apple Developer Program の登録完了後に決まる10桁の英数字。
 出力は署名前のファイル。iPhone に入れる前に署名が必要。
 """
-import plistlib, sys, os, uuid
+import copy, plistlib, sys, os, uuid
 
 TEAM = sys.argv[1] if len(sys.argv) > 1 else "0000000000"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "out"
@@ -48,6 +49,29 @@ save["WFWorkflowActionParameters"]["sourceAppID"] = {
     "Value": {"string": "\ufffc", "attachmentsByRange": {"{0, 1}": {"Type": "ActionOutput", "OutputName": "Current App", "OutputUUID": app_uuid,
         "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement", "PropertyName": "Bundle Identifier"}]}}},
     "WFSerializationType": "WFTextTokenString"}
+
+# 種類が画像のときは、画像用のアクション(MyClip 1.9 以降)に渡す。種類の名前は iPhone の言語によって変わる
+text_if = next(a for a in p["WFWorkflowActions"] if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.conditional"
+               and a["WFWorkflowActionParameters"]["WFControlFlowMode"] == 0)
+group = str(uuid.uuid4()).upper()
+image_if = copy.deepcopy(text_if)
+image_if["WFWorkflowActionParameters"]["GroupingIdentifier"] = group
+table = image_if["WFWorkflowActionParameters"]["WFConditions"]["Value"]
+template = table["WFActionParameterFilterTemplates"][0]
+table["WFActionParameterFilterTemplates"] = []
+for name in ["Image", "画像", "イメージ", "Photo media", "写真メディア", "写真"]:
+    condition = copy.deepcopy(template)
+    condition["WFConditionalActionString"] = name
+    table["WFActionParameterFilterTemplates"].append(condition)
+save_image = copy.deepcopy(save)
+save_image["WFWorkflowActionIdentifier"] = NEW_BUNDLE + ".SaveImageClippingIntent"
+params = save_image["WFWorkflowActionParameters"]
+del params["content"]
+params["UUID"] = str(uuid.uuid4()).upper()
+params["AppIntentDescriptor"]["AppIntentIdentifier"] = "SaveImageClippingIntent"
+params["image"] = {"Value": {"Type": "Clipboard"}, "WFSerializationType": "WFTextTokenAttachment"}
+p["WFWorkflowActions"] += [image_if, save_image, {"WFWorkflowActionIdentifier": "is.workflow.actions.conditional",
+    "WFWorkflowActionParameters": {"WFControlFlowMode": 2, "GroupingIdentifier": group, "UUID": str(uuid.uuid4()).upper()}}]
 
 # 追加するときに、オートメーションをオンにするか尋ねる
 p["WFWorkflowTriggers"][0]["WFTriggerUUID"] = trigger_uuid

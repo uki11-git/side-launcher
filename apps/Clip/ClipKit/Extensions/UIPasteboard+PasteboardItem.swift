@@ -13,7 +13,7 @@ public extension UIPasteboard
     func copy(_ pasteboardItem: PasteboardItem)
     {
         var representations = pasteboardItem.pasteboardValues
-        representations[UTI.clipping] = [:]
+        representations[UTI.clipping] = [String: Any]()
         
         self.setItems([representations], options: [:])
     }
@@ -21,8 +21,11 @@ public extension UIPasteboard
     /// 履歴の一部だけをコピーする。MyClip の中からのコピーだと分かる印も付ける
     func copyPart(_ text: String, url: URL?)
     {
-        var representations: [String: Any] = ["public.utf8-plain-text": text, UTI.clipping: [:]]
-        representations["public.url"] = url
+        var representations: [String: Any] = ["public.utf8-plain-text": text, UTI.clipping: [String: Any]()]
+        if let url = url
+        {
+            representations["public.url"] = url
+        }
         
         self.setItems([representations], options: [:])
     }
@@ -45,7 +48,9 @@ public extension PasteboardItem
             }
             else if let value = representation.pasteboardValue
             {
-                values[representation.uti] = value
+                // 前の版が大まかな名前(public.image)で保存した画像は、実際の形式の名前に直して渡す
+                let imageUTI = representation.uti == "public.image" ? representation.dataValue.flatMap { ImageData.typeIdentifier(of: $0) } : nil
+                values[imageUTI ?? representation.uti] = value
             }
         }
         

@@ -131,7 +131,10 @@ final class ClippingContent
     
     // MARK: 種類を見分ける
     
-    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber, .address]).rawValue)
+    private static let detector: NSDataDetector? = {
+        let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber, .address]
+        return try? NSDataDetector(types: types.rawValue)
+    }()
     private static let colorPattern = try! NSRegularExpression(pattern: "^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
     /// 4〜8桁の数字か、英大文字と数字が混ざった6〜12文字。年や金額などは除く
     private static let codePattern = try! NSRegularExpression(pattern: "(?<![0-9A-Za-z.,:/¥$#_-])(?:[0-9]{4,8}|(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{6,12})(?![0-9A-Za-z_/年月日時分秒円万億兆件個人名回本枚%%]|[.,:-][0-9A-Za-z])")

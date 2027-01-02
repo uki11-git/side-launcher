@@ -129,11 +129,19 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
         
         let supportedImageUTIs = [kUTTypePNG, kUTTypeJPEG, kUTTypeImage]
-        if let uti = supportedImageUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) }), itemProvider.canLoadObject(ofClass: UIImage.self)
+        // 表計算などは、文字と一緒に、その見た目の画像も渡してくる。文字のほうが先に並んでいれば、文字のコピーとして扱う
+        let types = itemProvider.registeredTypeIdentifiers
+        let textIndex = types.firstIndex(where: { UTType($0)?.conforms(to: .plainText) ?? false }) ?? .max
+        let imageIndex = types.firstIndex(where: { UTType($0)?.conforms(to: .image) ?? false }) ?? .max
+        
+        if !(hasPlainText && textIndex < imageIndex), let supportedUTI = supportedImageUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) })
         {
+            // 自分用の変更: HEIC などは、大まかな名前(public.image)ではなく、実際の形式の名前で残す(貼り付けられないアプリがあるため)
+            let uti = itemProvider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: UTType(supportedUTI as String) ?? .image) ?? false }) ?? (supportedUTI as String)
+            
             dispatchGroup.enter()
             
-            itemProvider.loadDataRepresentation(forTypeIdentifier: uti as String) { (data, error) in
+            itemProvider.loadDataRepresentation(forTypeIdentifier: uti) { (data, error) in
                 context.perform {
                     switch Result(data, error)
                     {
@@ -141,7 +149,9 @@ public class PasteboardItemRepresentation: NSManagedObject
                     case .success(let data):
                         guard data.count <= UserDefaults.shared.maximumClippingSize else { break }
                         
-                        let representation = PasteboardItemRepresentation(uti: uti as String, data: data, type: .image, context: context)
+                        guard let imageUTI = ImageData.typeIdentifier(of: data) else { break } // 画像として読めないもの
+                        
+                        let representation = PasteboardItemRepresentation(uti: imageUTI, data: data, type: .image, context: context)
                         representations.append(representation)
                     }
                     

@@ -186,12 +186,6 @@ struct SaveClippingIntent: AppIntent
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
         
-        let appName = self.sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let appID = self.sourceAppID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let sourceApp = SourceAppName.resolve(name: appName, bundleID: appID)
-        
-        let copy = await MainActor.run { SaveTimingLog.takeCopy() }
-        
         let itemProvider: NSItemProvider
         if !trimmed.contains(where: { $0.isWhitespace }), let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
         {
@@ -201,6 +195,67 @@ struct SaveClippingIntent: AppIntent
         {
             itemProvider = NSItemProvider(object: text as NSString)
         }
+        
+        try await ShortcutSaver.save(itemProvider, appName: self.sourceApp, appID: self.sourceAppID, startDate: startDate)
+        
+        return .result()
+    }
+}
+
+/// 画像用。文字のほうの形を変えると、今のショートカットが動かなくなるので、別のアクションにした
+@available(iOS 16.0, *)
+struct SaveImageClippingIntent: AppIntent
+{
+    static var title: LocalizedStringResource = "画像のクリッピングを保存"
+    static var description = IntentDescription("受け取った画像を、元の大きさのまま MyClip の履歴に保存します。")
+    static var openAppWhenRun: Bool = false
+    
+    @Parameter(title: "画像", supportedTypeIdentifiers: ["public.image"])
+    var image: IntentFile
+    
+    @Parameter(title: "コピー元のアプリ")
+    var sourceApp: String?
+    
+    @Parameter(title: "コピー元のアプリのID")
+    var sourceAppID: String?
+    
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$image) を MyClip に保存") {
+            \.$sourceApp
+            \.$sourceAppID
+        }
+    }
+    
+    func perform() async throws -> some IntentResult
+    {
+        let startDate = Date()
+        
+        let data = self.image.data
+        guard let typeIdentifier = ImageData.typeIdentifier(of: data) else { return .result() }
+        
+        // 圧縮し直されないように、受け取ったデータをそのまま渡す
+        let itemProvider = NSItemProvider()
+        itemProvider.registerDataRepresentation(forTypeIdentifier: typeIdentifier, visibility: .all) { (completionHandler) in
+            completionHandler(data, nil)
+            return nil
+        }
+        
+        try await ShortcutSaver.save(itemProvider, appName: self.sourceApp, appID: self.sourceAppID, startDate: startDate)
+        
+        return .result()
+    }
+}
+
+/// ショートカットから受け取った中身を保存する。文字と画像で共通
+enum ShortcutSaver
+{
+    static func save(_ itemProvider: NSItemProvider, appName: String?, appID: String?, startDate: Date) async throws
+    {
+        let appName = appName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let appID = appID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sourceApp = SourceAppName.resolve(name: appName, bundleID: appID)
+        
+        let copy = await MainActor.run { SaveTimingLog.takeCopy() }
         
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DatabaseManager.shared.prepare { (result) in
@@ -213,7 +268,8 @@ struct SaveClippingIntent: AppIntent
                 switch result
                 {
                 case .success: continuation.resume(returning: true)
-                case .failure(PasteboardError.duplicateItem): continuation.resume(returning: false) // 直前と同じ内容は、保存せずに成功として扱う
+                // 直前と同じ内容と、10MB を超える画像は、保存せずに成功として扱う
+                case .failure(PasteboardError.duplicateItem), .failure(PasteboardError.unsupportedItem): continuation.resume(returning: false)
                 case .failure(let error): continuation.resume(throwing: error)
                 }
             }
@@ -230,8 +286,6 @@ struct SaveClippingIntent: AppIntent
                                         appName: appName, appID: appID))
             }
         }
-        
-        return .result()
     }
 }
 

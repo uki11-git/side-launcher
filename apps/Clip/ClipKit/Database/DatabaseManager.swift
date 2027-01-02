@@ -337,9 +337,10 @@ public extension DatabaseManager
             PasteboardItemRepresentation.representations(for: itemProvider, in: context) { (representations) in
                 do
                 {
-                    guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
-                    
-                    print(pasteboardItem)
+                    guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else {
+                        // 大きすぎる画像などは、次に開いたときに何度も読み直さないように、「中身がない」とは区別する
+                        throw itemProvider.hasItemConformingToTypeIdentifier("public.image") ? PasteboardError.unsupportedItem : PasteboardError.noItem
+                    }
                     
                     let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
                     fetchRequest.predicate = NSPredicate(format: "%K == NO", #keyPath(PasteboardItem.isMarkedForDeletion))
@@ -354,14 +355,18 @@ public extension DatabaseManager
                     defer { DatabaseManager.saveLock.unlock() }
                     
                     let previousItem = try context.fetch(fetchRequest).first
-                    var sameItem = previousItem.flatMap { pasteboardItem.hasSameContent(as: $0) ? $0 : nil }
+                    var sameItem = previousItem.flatMap { (item) -> PasteboardItem? in
+                        // コピーされた時刻より後に保存された項目なら、同じコピーを先に保存したものかもしれない
+                        let isSameCopy = copiedAt.map { item.date >= $0 } ?? false
+                        return pasteboardItem.hasSameContent(as: item, isSameCopy: isSameCopy) ? item : nil
+                    }
                     if sameItem == nil, let copiedAt = copiedAt
                     {
                         // 先にアプリを開いて保存済みの項目が、そのあと別の項目をコピーし直したために、一番上ではなくなっていることがある。
                         // コピーされた時刻より新しい項目も、いくつか比べる
                         fetchRequest.predicate = NSPredicate(format: "%K == NO AND %K >= %@", #keyPath(PasteboardItem.isMarkedForDeletion), #keyPath(PasteboardItem.date), copiedAt as NSDate)
                         fetchRequest.fetchLimit = 10
-                        sameItem = try context.fetch(fetchRequest).first(where: { $0 != pasteboardItem && pasteboardItem.hasSameContent(as: $0) })
+                        sameItem = try context.fetch(fetchRequest).first(where: { $0 != pasteboardItem && pasteboardItem.hasSameContent(as: $0, isSameCopy: true) })
                     }
                     
                     if let sameItem = sameItem
@@ -511,15 +516,16 @@ private extension PasteboardItem
     /// 元のコードは、保存した形式(書式なし・書式付き・URL)が全部そろって同じときだけ、同じ内容とみなしていた。
     /// ショートカット経由では書式なしの文字だけが、アプリを開いたときは書式付きも一緒に保存されるので、
     /// 同じコピーが別物と判定されて二重に登録されていた。ここでは、文字そのものが同じなら同じ内容とみなす。
-    func hasSameContent(as other: PasteboardItem) -> Bool
+    /// - Parameter isSameCopy: 1回のコピーが2つの経路(ショートカットと、アプリを開いたとき)で届いた可能性があるとき。
+    ///   ショートカットが画像を圧縮し直していても、同じ画像とみなす。ふだんは、似た画像を取りこぼさないように、データが同じときだけ同じとみなす
+    func hasSameContent(as other: PasteboardItem, isSameCopy: Bool = false) -> Bool
     {
-        let hasImage = (self.representations + other.representations).contains { $0.type == .image }
-        if hasImage
+        let data = self.representations.first(where: { $0.type == .image })?.dataValue
+        let otherData = other.representations.first(where: { $0.type == .image })?.dataValue
+        if data != nil || otherData != nil
         {
-            // 画像を含むときは、元のコードと同じ比べ方をする
-            let values = self.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
-            let otherValues = other.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
-            return values == otherValues
+            guard let data = data, let otherData = otherData else { return false }
+            return data == otherData || (isSameCopy && ImageData.looksSame(data, otherData))
         }
         
         // 見出しの文字が同じでも、リンク先が違えば別の内容
