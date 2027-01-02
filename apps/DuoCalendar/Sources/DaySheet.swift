@@ -50,7 +50,12 @@ struct DaySheetContent: View {
 /// シートを出す・閉じる・高さを決める役
 final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     // 止まる高さ。一覧は、予定の件数にかかわらず画面の半分(low)で止める。1 回はらえば閉じるよう、ふだんは 1 か所だけにする。
-    // 一覧が画面の半分に入りきらない日だけ、上に引いて広げた高さ(high)を足す
+    // 一覧が画面の半分に入りきらない日だけ、上に引いて広げた高さ(high)を足す。
+    // 広げたあとは半分の高さを外し、下へ引けば途中で止まらずに閉じるようにする。
+    //
+    // shut は、閉じる合図のための場所。標準のままだと、半分近くまで引き下げないと閉じずに戻ってしまう。
+    // いまの高さの少し下に置いておき、指を離してここに止まることになったら、そのまま閉じる
+    private static let shut = UISheetPresentationController.Detent.Identifier("shut")
     private static let low = UISheetPresentationController.Detent.Identifier("low")
     private static let high = UISheetPresentationController.Detent.Identifier("high")
     private static let detail = UISheetPresentationController.Detent.Identifier("detail")
@@ -250,6 +255,9 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
 
     private func height(_ id: UISheetPresentationController.Detent.Identifier, limit: CGFloat) -> CGFloat {
         switch id {
+        case DaySheetHost.shut:
+            // 中ほどより下で離すとここに来るので、高さの 15% ほど引き下げれば閉じる
+            return (height(stops.first ?? DaySheetHost.low, limit: limit) * 0.7).rounded()
         case DaySheetHost.detail:
             return min(headerHeight + (detailHeight ?? limit), limit * 0.76).rounded()
         case DaySheetHost.high:
@@ -260,13 +268,15 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
     }
 
     /// いまの中身に合う、止まる高さの並び
-    private var wantedDetents: [UISheetPresentationController.Detent.Identifier] {
+    private var stops: [UISheetPresentationController.Detent.Identifier] {
         if showingDetail { return [DaySheetHost.detail] }
-        return listWanted > half(limit: limit) + 24 ? [DaySheetHost.low, DaySheetHost.high] : [DaySheetHost.low]
+        if expanded { return [DaySheetHost.high] }
+        return listWanted > half(limit: limit) + 8 ? [DaySheetHost.low, DaySheetHost.high] : [DaySheetHost.low]
     }
 
     private func apply(to sheet: UISheetPresentationController, select: Bool) {
-        let ids = wantedDetents
+        let stops = self.stops
+        let ids = [DaySheetHost.shut] + stops
         if ids != currentDetents {
             currentDetents = ids
             sheet.detents = ids.map { id in
@@ -278,8 +288,8 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
         } else {
             sheet.invalidateDetents()
         }
-        if let now = sheet.selectedDetentIdentifier, ids.contains(now), !select { return }
-        sheet.selectedDetentIdentifier = ids.first
+        if let now = sheet.selectedDetentIdentifier, stops.contains(now), !select { return }
+        sheet.selectedDetentIdentifier = stops.first
     }
 
     private func measured(header: CGFloat) {
@@ -320,11 +330,30 @@ final class DaySheetHost: NSObject, UISheetPresentationControllerDelegate {
 
     // MARK: UISheetPresentationControllerDelegate
 
-    /// 広げた高さから半分に戻したとき。いまの日の一覧で測り直し、入りきる日なら、もう広げられないようにする
+    /// 指で止まる場所を変えたとき
     func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
-        if closing || showingDetail || expanded { return }
-        premeasure()
-        queueRefresh()
+        if closing { return }
+        if sheet.selectedDetentIdentifier == DaySheetHost.shut {
+            pulledShut()
+        } else {
+            queueRefresh()
+        }
+    }
+
+    /// 下へ引いて離したので、そのまま閉じる
+    private func pulledShut() {
+        guard !closing, let sheet = sheetController else { return }
+        if sheet.isBeingDismissed, let transition = sheet.transitionCoordinator {
+            // iOS が閉じ始めているなら任せる。途中でやめて戻ってきたときだけ、こちらで閉じる
+            transition.animate(alongsideTransition: nil) { [weak self] context in
+                if !context.isCancelled { return }
+                DispatchQueue.main.async { self?.pulledShut() }
+            }
+            return
+        }
+        on = false
+        close()
+        store.closePanel()
     }
 
     /// 指で下へはらって閉じたとき

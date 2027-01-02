@@ -87,6 +87,15 @@ final class DaySheetUITests: XCTestCase {
         openSheet()
     }
 
+    /// 少し(高さの 3 分の 1 ほど)引き下げて、ゆっくり離しただけでも、1 回で閉じるか
+    func test10ShortPullCloses() {
+        openSheet()
+        let from = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 110)), withVelocity: 200, thenHoldForDuration: 0.3)
+        sleep(2)
+        XCTAssertFalse(title.exists)
+    }
+
     /// 日を替えても、縮まず(題の位置が下がらず)、字の左右の位置も動かないか
     func test7HeightAndPosition() {
         openSheet()
