@@ -110,6 +110,9 @@ enum SaveTimingLog
         var copies: Int
         /// false なら、直前と同じ内容だったので保存しなかった
         var isSaved: Bool
+        /// ショートカットから渡された、コピー元のアプリの名前と ID。前の版の記録には無い
+        var appName: String?
+        var appID: String?
         
         var total: TimeInterval { return self.waiting + self.saving }
     }

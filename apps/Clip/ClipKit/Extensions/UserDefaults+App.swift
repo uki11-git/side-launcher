@@ -16,6 +16,7 @@ import Roxas
     case _25 = 25
     case _50 = 50
     case _100 = 100
+    case _200 = 200
 }
 
 public extension UserDefaults

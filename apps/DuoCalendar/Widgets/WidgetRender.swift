@@ -84,7 +84,7 @@ enum DuoRender {
         }
         let photoWhite = prefs.photoInk != "black"
         let photoText = Double(max(40, min(100, prefs.photoText))) / 100
-        WK.usePalette(background, photoWhite: photoWhite, photoText: photoText, darkBlack: prefs.darkBlack)
+        WK.usePalette(background, photoWhite: photoWhite, photoText: photoText, darkBlack: prefs.darkBlack, themeInk: prefs.themeInkColor)
 
         let plain = WEnv(entry: entry, dark: dark, scale: scale, prefs: prefs, background: background)
         if !entry.canRead {

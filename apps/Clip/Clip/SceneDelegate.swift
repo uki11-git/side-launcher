@@ -49,14 +49,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         
         DatabaseManager.shared.refresh()
         
-        guard !UIPasteboard.general.hasImages else {
-            // Our duplicate detection does not work for images,
-            // so don't automatically save images upon returning to foreground.
-            // 自分用の追加: 画像は読まないと決めているので、確かめ済みにして、次からの回数の突き合わせを合わせる
-            DatabaseManager.shared.markPasteboardAsChecked(changeCount: UIPasteboard.general.changeCount)
-            return
-        }
-        
         // 自分用の追加: 前に確かめたコピーのままなら、読まない(読むたびに「○○からペースト」と出るため)
         guard DatabaseManager.shared.hasUncheckedPasteboard else {
             DatabaseManager.shared.markPasteboardAsChecked(changeCount: UIPasteboard.general.changeCount)

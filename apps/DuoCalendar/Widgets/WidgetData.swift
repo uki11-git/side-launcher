@@ -216,7 +216,8 @@ struct WEnv {
     /// アプリを開く先。day = 開く日、view = 開く表示("week"・"day"・"list"。nil は月)
     func appURL(day: Date? = nil, view: String? = nil) -> URL? {
         var text = "duocal://open"
-        var parts: [String] = []
+        // ウィジェットから開いた印(アプリの設定「押したときに開く画面」で使う)
+        var parts: [String] = ["from=widget"]
         if let d = day {
             let ms = Int64((d.timeIntervalSince1970 * 1000).rounded())
             parts.append("day=" + String(ms))
@@ -239,6 +240,8 @@ enum WK {
     /// 標準の背景の、ダークモードの色(小・中と、特大)。設定で、グレーと真っ黒を選べる
     static var DARK_BG = "#1c1c1e"
     static var DARK_BG_LARGE = "#242426"
+    /// 色の背景のときの文字の色。設定で決めたときだけ入る(nil は、背景に合わせた色)
+    static var THEME_INK: String? = nil
     /// 背景を上から下へ色を変えて塗るときの、下の色
     static var BG_BOTTOM = WColor("#ffffff", "#1c1c1e")
     static var INK = WColor("#1c1c1e", "#ffffff")
@@ -257,10 +260,11 @@ enum WK {
 
     /// 背景に合わせて色を入れ替える。background = "標準"・色の名前・"写真"、photoWhite = 写真の上の文字が白か、photoText = その濃さ(0.4〜1)、
     /// darkBlack = 標準の背景を、ダークモードで真っ黒にするか
-    static func usePalette(_ background: String, photoWhite: Bool, photoText: Double, darkBlack: Bool) {
+    static func usePalette(_ background: String, photoWhite: Bool, photoText: Double, darkBlack: Bool, themeInk: String?) {
+        THEME_INK = themeInk
         DARK_BG = darkBlack ? "#000000" : "#1c1c1e"
         DARK_BG_LARGE = darkBlack ? "#000000" : "#242426"
-        if let theme = WeekCalendarBuilder.THEMES[background], theme.light.count >= 6, theme.dark.count >= 6 {
+        if let theme = WeekCalendarBuilder.theme(background) {
             BG = WColor(theme.light[0], theme.dark[0])
             BG_BOTTOM = WColor(theme.light[1], theme.dark[1])
             INK = WColor(theme.light[2], theme.dark[2])
@@ -308,8 +312,8 @@ enum WK {
             // 文字が白いところは暗い板、黒いところは白い板
             return WColor(env.photoWhite ? black : white)
         }
-        if let theme = WeekCalendarBuilder.THEMES[env.background] {
-            return WColor(light: theme.deep ? black : white, dark: black)
+        if let theme = WeekCalendarBuilder.theme(env.background) {
+            return WColor(light: theme.whiteOnLight ? black : white, dark: theme.whiteOnDark ? black : white)
         }
         return nil
     }

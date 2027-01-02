@@ -81,7 +81,7 @@ final class MonthXLBuilder {
             sizes = WeekCalendarBuilder.SIZES[options.size] ?? WeekCalendarBuilder.Sizes(text: 8, chip: 11.5, week: 9, date: 12)
         }
 
-        if let theme = WeekCalendarBuilder.THEMES[options.background], theme.light.count >= 6, theme.dark.count >= 6 {
+        if let theme = WeekCalendarBuilder.theme(options.background) {
             GROUND = WColor(theme.light[0], theme.dark[0])
             GROUND_PAIR = [WColor(theme.light[0], theme.dark[0]), WColor(theme.light[1], theme.dark[1])]
             INK = WColor(theme.light[2], theme.dark[2])

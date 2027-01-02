@@ -53,8 +53,25 @@ final class WeekCalendarBuilder {
     struct Theme {
         /// ライトでも濃い背景か
         let deep: Bool
-        let light: [String]
-        let dark: [String]
+        var light: [String]
+        var dark: [String]
+        /// 設定で文字の色を決めたとき、それが明るい色か(決めていなければ nil)
+        var inkIsLight: Bool? = nil
+
+        /// 文字が明るい色か(ライトのとき・ダークのとき)。下に敷く板などの明るさを決めるのに使う
+        var whiteOnLight: Bool { inkIsLight ?? deep }
+        var whiteOnDark: Bool { inkIsLight ?? true }
+    }
+
+    /// 背景の色の名前から配色を出す。設定で文字の色を決めてあれば、文字の色だけ入れ替える
+    static func theme(_ name: String) -> Theme? {
+        guard var found = THEMES[name], found.light.count >= 6, found.dark.count >= 6 else { return nil }
+        if let hex = WK.THEME_INK {
+            found.light[2] = hex
+            found.dark[2] = hex
+            found.inkIsLight = WK.brightness(hex) > 140
+        }
+        return found
     }
 
     static let THEMES: [String: Theme] = [
@@ -156,7 +173,7 @@ final class WeekCalendarBuilder {
     }
 
     private static func makeLook(_ options: Options) -> Look {
-        if let theme = THEMES[options.background], theme.light.count >= 6, theme.dark.count >= 6 {
+        if let theme = WeekCalendarBuilder.theme(options.background) {
             let at: (Int) -> WColor = { i in WColor(theme.light[i], theme.dark[i]) }
             var look = Look(
                 ink: at(2),
@@ -166,15 +183,19 @@ final class WeekCalendarBuilder {
                 saturday: at(5),
                 soft: WColor(theme.light[2], theme.dark[2], alpha: 0.72))
             look.styled = true
-            look.deepLight = theme.deep
-            look.deepDark = true
+            // 点の色は、すぐ下の面(板を敷くなら板、敷かないなら背景)に合わせる
+            look.deepLight = options.plate > 0 ? theme.whiteOnLight : theme.deep
+            look.deepDark = options.plate > 0 ? theme.whiteOnDark : true
+            if let light = theme.inkIsLight {
+                look.onInk = WColor(light ? "#1c1c1e" : "#ffffff")
+            }
             look.top = at(0)
             look.bottom = at(1)
             look.chip = WColor(light: white(theme.deep ? 0.14 : 0.72), dark: white(0.14))
             // 時刻つきの予定に敷く半透明の板。文字が白いところは暗い板、黒いところは白い板
             if options.plate > 0 {
                 let a = Double(options.plate) / 100
-                look.plate = WColor(light: theme.deep ? black(a) : white(a), dark: black(a))
+                look.plate = WColor(light: theme.whiteOnLight ? black(a) : white(a), dark: theme.whiteOnDark ? black(a) : white(a))
             }
             return look
         }
