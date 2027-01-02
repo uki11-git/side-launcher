@@ -69,6 +69,12 @@ enum MonitorLog
         self.add("\(self.text(Date())) に、開いたとき読み直した(\(count)、保存\(saves)回)")
     }
     
+    /// ショートカットの「見張りを再開」で呼ばれたときに残す
+    static func didResumeFromShortcut()
+    {
+        self.add("\(self.text(Date())) に、ショートカットから見張りを再開した")
+    }
+    
     static func willTerminate()
     {
         self.defaults.set(Date(), forKey: self.aliveKey)
