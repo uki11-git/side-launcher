@@ -16,6 +16,23 @@ private enum UserNotification: String
     case appStoppedRunning = "com.uki11.clip.AppStoppedRunning"
 }
 
+/// 止まったときの知らせ。動いている間は出る前に入れ直すので、止まったときだけ順に出る
+private enum StoppedReminder: TimeInterval, CaseIterable
+{
+    case first = 120
+    case second = 600
+    case third = 3600
+    
+    var interval: TimeInterval { return self.rawValue }
+    
+    var identifier: String {
+        let base = UserNotification.appStoppedRunning.rawValue
+        return self == .first ? base : "\(base).\(Int(self.rawValue))"
+    }
+    
+    static var identifiers: [String] { return self.allCases.map { $0.identifier } }
+}
+
 private extension CFNotificationName
 {
     static let altstoreRequestAppState: CFNotificationName = CFNotificationName("com.altstore.RequestAppState.com.uki11.clip" as CFString)
@@ -35,6 +52,7 @@ class ApplicationMonitor
     let locationManager = LocationManager()
     
     private(set) var isMonitoring = false
+    private var isTerminating = false
     
     private var backgroundTaskID: UIBackgroundTaskIdentifier?
 }
@@ -66,6 +84,31 @@ extension ApplicationMonitor
     }
 }
 
+extension ApplicationMonitor
+{
+    /// 上へ払って終了したときなど、終了の合図を受け取れたときに呼ぶ。2分待たずに、すぐ知らせる
+    func willTerminate()
+    {
+        guard self.isMonitoring else { return }
+        self.isTerminating = true
+        
+        // 2分後の予約と同じ名前なので、その予約と入れ替わる
+        let request = UNNotificationRequest(identifier: StoppedReminder.first.identifier, content: self.stoppedNotificationContent(), trigger: nil)
+        
+        // 終了する前に iOS へ渡し終えるまで、少しだけ待つ
+        let semaphore = DispatchSemaphore(value: 0)
+        UNUserNotificationCenter.current().add(request) { (error) in
+            if error == nil
+            {
+                // すぐ知らせたので、後の分は要らない。渡せなかったときは、予約を残しておく
+                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [StoppedReminder.second.identifier, StoppedReminder.third.identifier])
+            }
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 1)
+    }
+}
+
 private extension ApplicationMonitor
 {
     func registerForNotifications()
@@ -74,36 +117,47 @@ private extension ApplicationMonitor
         CFNotificationCenterAddObserver(center, nil, ReceivedApplicationState, CFNotificationName.altstoreRequestAppState.rawValue, nil, .deliverImmediately)
     }
     
-    func scheduleApplicationQuitNotification()
+    /// 「止まっています」の知らせの中身
+    func stoppedNotificationContent() -> UNMutableNotificationContent
     {
-        // 自分用の変更: 元は5秒ごとに入れ直し、6秒で通知していた。裏では入れ直しが少し遅れることがあり、
-        // 動いているのに通知が出るおそれがあるので、20秒ごとに入れ直し、2分途切れたら通知する
-        let delay = 20 as TimeInterval
-        let limit = 120 as TimeInterval
-        
         let content = UNMutableNotificationContent()
         content.title = "MyClipが止まっています"
         content.body = "押すと、コピーの見張りを再開します。"
+        return content
+    }
+    
+    func scheduleApplicationQuitNotification()
+    {
+        guard !self.isTerminating else { return }
         
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: limit, repeats: false)
+        // 自分用の変更: 元は5秒ごとに入れ直し、6秒で通知していた。裏では入れ直しが少し遅れることがあり、
+        // 動いているのに通知が出るおそれがあるので、20秒ごとに入れ直し、2分途切れたら通知する。
+        // 1回では見逃したり、再起動の間に時刻が過ぎたりするので、10分後と1時間後にも出す
+        let delay = 20 as TimeInterval
         
-        let request = UNNotificationRequest(identifier: UserNotification.appStoppedRunning.rawValue, content: content, trigger: trigger)
-        UNUserNotificationCenter.current().add(request)
+        for reminder in StoppedReminder.allCases
+        {
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: reminder.interval, repeats: false)
+            let request = UNNotificationRequest(identifier: reminder.identifier, content: self.stoppedNotificationContent(), trigger: trigger)
+            UNUserNotificationCenter.current().add(request)
+        }
         
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+            guard !self.isTerminating else { return }
+            
             // If app is still running at this point, we schedule another notification with same identifier.
             // This prevents the currently scheduled notification from displaying, and starts another countdown timer.
             MonitorLog.isAlive(expectedInterval: delay)
             // 動いているので、出てしまった通知があれば消す
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [UserNotification.appStoppedRunning.rawValue])
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: StoppedReminder.identifiers)
             self.scheduleApplicationQuitNotification()
         }
     }
     
     func cancelApplicationQuitNotification()
     {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [UserNotification.appStoppedRunning.rawValue])
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [UserNotification.appStoppedRunning.rawValue])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: StoppedReminder.identifiers)
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: StoppedReminder.identifiers)
     }
     
     func sendNotification(title: String, message: String)
