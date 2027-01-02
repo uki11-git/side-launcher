@@ -18,9 +18,9 @@ final class TodayBuilder {
     /// 予定 1 行の高さ。時刻を予定名の上に出すときは 2 行ぶん
     let ROW_H: Double
     let CHIP_H: Double = 14
-    /// 帯に出す時間(設定の「時間帯」。自動は 7〜22 時)。外にはみ出す予定がある日は、自動で広げる
-    let DAY_FROM: Int
-    let DAY_TO: Int
+    /// 帯に出す時間。外にはみ出す予定がある日は、広げて 3 時間の倍数にそろえる
+    let DAY_FROM: Int = 9
+    let DAY_TO: Int = 21
     /// 開始時刻の見せ方("off"・"B"・"C"・"D")。おまかせは「予定名の前に時刻」
     let TIME: String
     /// 時刻つきの予定に敷く半透明の板(敷かないときは nil)
@@ -48,15 +48,6 @@ final class TodayBuilder {
         TIME = style
         ROW_H = style == "C" ? 26 : 15.5
         PLATE = WK.plate(env)
-        var from = 7
-        var to = 22
-        let span = env.prefs.hours.split(separator: "-")
-        if span.count == 2, let a = Int(span[0]), let b = Int(span[1]), b > a {
-            from = a
-            to = b
-        }
-        DAY_FROM = from
-        DAY_TO = to
     }
 
     // MARK: 部品

@@ -39,7 +39,7 @@ struct DuoFaceColors {
 
 enum DuoRender {
     /// 文字の大きさの設定を、このウィジェットで使える形に直す。
-    /// 「自動」(予定が全部入るいちばん大きい文字)は、時間割の 2 種類では決まらないので「標準」にする
+    /// 「自動」(予定が全部入るいちばん大きい文字)は、「2週間と今日」では決まらないので「標準」にする
     static func sizeName(_ prefs: WidgetPrefs, _ kind: DuoWidgetKind) -> String {
         if prefs.size == WidgetPrefs.auto {
             return kind.uses(.autoSize) ? WidgetPrefs.auto : "標準"
@@ -69,22 +69,22 @@ enum DuoRender {
     }
 
     /// ウィジェットの中身を組み立てる。
-    /// prefs = 使う設定。photoScope = 背景の写真の名前(ウィジェットごとの写真なら種類の名前、一括設定なら "all")
+    /// prefs = 使う設定。photoScope = 背景の写真の名前(ウィジェットの種類の名前)
     static func root(entry: DuoEntry, kind: DuoWidgetKind, prefs: WidgetPrefs, photoScope: String, dark: Bool, scale: Double) -> WNode {
         let width = Double(entry.size.width)
         let height = Double(entry.size.height)
-        // 背景。写真を選んでいても、写真が無いとき(まだ選んでいない、共有の置き場所を使えない)は標準にする
+        // 背景。写真を選んでいても、写真が無いとき(共有の置き場所を使えないときなど)は背景色にする
         var background = prefs.background
         var photo: UIImage? = nil
-        if background == WidgetPrefs.photo {
+        if prefs.usePhoto {
             photo = WK.loadPhoto(scope: photoScope, width: width, height: height)
-            if photo == nil {
-                background = WidgetPrefs.standard
+            if photo != nil {
+                background = WidgetPrefs.photo
             }
         }
-        let photoWhite = prefs.photoInk != "black"
-        let photoText = Double(max(40, min(100, prefs.photoText))) / 100
-        WK.usePalette(background, photoWhite: photoWhite, photoText: photoText, darkBlack: prefs.darkBlack, themeInk: prefs.themeInkColor)
+        let photoWhite = prefs.photoInkIsLight
+        let photoText = Double(max(0, min(100, prefs.photoText))) / 100
+        WK.usePalette(background, photoWhite: photoWhite, photoText: photoText, darkBlack: prefs.darkBlack, themeInk: prefs.inkColor)
 
         let plain = WEnv(entry: entry, dark: dark, scale: scale, prefs: prefs, background: background)
         if !entry.canRead {
@@ -95,7 +95,7 @@ enum DuoRender {
             : build(plain, kind)
         if let picture = photo {
             root.backgroundPhoto = picture
-            let strength = CGFloat(max(0, min(80, prefs.photoShade))) / 100
+            let strength = CGFloat(max(0, min(100, prefs.photoShade))) / 100
             root.backgroundShade = photoWhite ? UIColor(white: 0, alpha: strength) : UIColor(white: 1, alpha: strength)
         } else if kind.zooms {
             // 小と中の 3 種類は、色の背景を上から下へ少し変えて塗る
@@ -128,7 +128,7 @@ enum DuoRender {
                 let b = TodayBuilder(env: env, wide: kind == .todayMonth)
                 made = b.build()
                 overflow = b.overflow
-            case .timetable, .weekCalendar, .monthXL, .twoWeeksTodayXL, .twoWeeksXL:
+            case .timetable, .weekCalendar, .monthXL, .twoWeeksTodayXL:
                 let b = TimetableBuilder(env: env, wrap: prefs.titleWrap)
                 made = b.build()
                 overflow = b.overflow
@@ -187,7 +187,6 @@ enum DuoRender {
         case .twoWeeksTodayXL:
             var o = TwoWeeksTodayXLBuilder.Options()
             o.ahead = prefs.ahead
-            o.hours = prefs.hours
             o.size = sizeName(prefs, kind)
             o.points = points(prefs, kind)
             o.place = prefs.twoWeekPlace
@@ -195,16 +194,6 @@ enum DuoRender {
             o.background = env.background
             o.photoWhite = env.photoWhite
             return TwoWeeksTodayXLBuilder(env: env, options: o).build()
-        case .twoWeeksXL:
-            var o = TwoWeeksXLBuilder.Options()
-            o.layout = prefs.twoWeekLayout
-            o.place = prefs.twoWeekPlace
-            o.size = sizeName(prefs, kind)
-            o.points = points(prefs, kind)
-            o.photoText = env.photoText
-            o.background = env.background
-            o.photoWhite = env.photoWhite
-            return TwoWeeksXLBuilder(env: env, options: o).build()
         }
     }
 }

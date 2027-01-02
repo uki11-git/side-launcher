@@ -117,9 +117,9 @@ struct Looks: Codable, Equatable {
 
 // MARK: - ウィジェットの設定
 
-/// ウィジェットの設定の項目(背景・写真・出すカレンダーは、どのウィジェットにも効くので入れていない)
+/// ウィジェットの設定のうち、一部のウィジェットだけで使う項目。使わないウィジェットの画面には出さない
 enum WidgetItem {
-    case size, autoSize, time, hours, plate, titleWrap, monthRange, monthAlign, weekRange, ahead, twoWeekLayout, twoWeekPlace
+    case autoSize, time, titleWrap, monthRange, monthAlign, weekRange, ahead, twoWeekPlace
 }
 
 /// ホーム画面のウィジェットの種類。それぞれで選べる項目も、ここで決める
@@ -130,7 +130,6 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     case weekCalendar
     case monthXL
     case twoWeeksTodayXL
-    case twoWeeksXL
 
     var id: String { rawValue }
 
@@ -142,7 +141,6 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         case .weekCalendar: return "週カレンダー"
         case .monthXL: return "月カレンダー"
         case .twoWeeksTodayXL: return "2週間と今日"
-        case .twoWeeksXL: return "2週間カレンダー"
         }
     }
 
@@ -151,7 +149,7 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .todaySmall: return "小"
         case .todayMonth, .timetable, .weekCalendar: return "中"
-        case .monthXL, .twoWeeksTodayXL, .twoWeeksXL: return "特大"
+        case .monthXL, .twoWeeksTodayXL: return "特大"
         }
     }
 
@@ -161,28 +159,20 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .todaySmall: return ["small"]
         case .todayMonth, .timetable, .weekCalendar: return ["wide"]
-        case .monthXL, .twoWeeksTodayXL, .twoWeeksXL: return ["tall", "small"]
+        case .monthXL, .twoWeeksTodayXL: return ["tall", "small"]
         }
     }
 
     /// その項目が、このウィジェットの見え方を変えるか。
-    /// 設定の項目はどのウィジェットでも同じものを出し、性質上当てはまらないものだけを「変わらない」とする
+    /// 変えないものは、設定画面に出さない
     func uses(_ item: WidgetItem) -> Bool {
         switch item {
-        case .size:
-            return true
         case .autoSize:
             // 時間割は、予定の箱の高さが時刻で決まるので、「全部入るいちばん大きい文字」が決まらない
             return self != .twoWeeksTodayXL
         case .time:
             // 時間割の形のものは、位置や時刻の欄で時刻を示すので変えない(2 週間と今日は、上のカレンダーにだけ効く)
             return self != .timetable
-        case .hours:
-            // 時刻の軸があるものだけ(今日の予定・今日と今月は 1 日の帯)
-            return self == .todaySmall || self == .todayMonth || self == .twoWeeksTodayXL
-        case .plate:
-            // 2 週間と今日は、上のカレンダーにだけ効く
-            return true
         case .titleWrap:
             return self == .timetable
         case .monthRange, .monthAlign:
@@ -191,10 +181,8 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
             return self == .weekCalendar
         case .ahead:
             return self == .twoWeeksTodayXL
-        case .twoWeekLayout:
-            return self == .twoWeeksXL
         case .twoWeekPlace:
-            return self == .twoWeeksXL || self == .twoWeeksTodayXL
+            return self == .twoWeeksTodayXL
         }
     }
 
@@ -202,7 +190,7 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
     var zooms: Bool {
         switch self {
         case .todaySmall, .todayMonth, .timetable: return true
-        case .weekCalendar, .monthXL, .twoWeeksTodayXL, .twoWeeksXL: return false
+        case .weekCalendar, .monthXL, .twoWeeksTodayXL: return false
         }
     }
 
@@ -211,7 +199,7 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .todaySmall, .todayMonth: return 11
         case .timetable: return 10
-        case .weekCalendar, .monthXL, .twoWeeksXL: return 8
+        case .weekCalendar, .monthXL: return 8
         case .twoWeeksTodayXL: return 11
         }
     }
@@ -221,7 +209,7 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .todaySmall, .todayMonth, .twoWeeksTodayXL: return 8
         case .timetable: return 7
-        case .weekCalendar, .monthXL, .twoWeeksXL: return 6
+        case .weekCalendar, .monthXL: return 6
         }
     }
 
@@ -230,27 +218,26 @@ enum DuoWidgetKind: String, CaseIterable, Identifiable {
         case .todaySmall, .todayMonth: return 17
         case .timetable, .twoWeeksTodayXL: return 16
         case .weekCalendar, .monthXL: return 20
-        case .twoWeeksXL: return 14
         }
     }
 }
 
-/// ホーム画面のウィジェットの設定 1 組。「一括設定」と、ウィジェットごとの設定の両方に使う
+/// ホーム画面のウィジェット 1 種類の設定
 struct WidgetPrefs: Codable, Equatable {
     static let themes: [String] = ["ピンク", "ティファニーブルー系", "ラベンダー", "ネイビー", "アプリコット", "セージグリーン"]
     static let standard = "標準"
+    /// 描くときに使う、写真の背景の名前(設定では usePhoto で持つ)
     static let photo = "写真"
-    /// 文字の大きさ。「自動」は月カレンダーだけ、「数字で指定」は週カレンダー・月カレンダー・2 週間カレンダーだけで使う
     static let auto = "自動"
     static let custom = "数字で指定"
     static let sizes: [String] = ["小", "標準", "大", "特大"]
     static let times: [String] = ["auto", "off", "B", "C", "D"]
-    static let hourRanges: [String] = ["auto", "7-22", "8-20", "9-19", "0-24"]
-    static let plates: [Int] = [0, 30, 40, 50, 60, 70, 80, 90]
 
-    /// 背景。"標準"(白・黒)か、色の名前か、"写真"
+    /// 背景色。"標準"(白・黒)か、色の名前
     var background: String = "標準"
-    /// 色の背景のときの文字の色。"auto" = 背景に合わせる、"white"・"black"、"custom" = themeInkHex の色
+    /// 背景に写真を出すか。出している間は背景色を使わず、やめると背景色に戻る
+    var usePhoto: Bool = false
+    /// 文字の色。標準・色・写真のどの背景でも使う。"auto" = 背景に合わせる、"white"・"black"、"custom" = themeInkHex の色
     var themeInk: String = "auto"
     var themeInkHex: String = "#ffffff"
     /// 標準の背景を、ダークモードで真っ黒にするか(false はグレー)
@@ -261,15 +248,11 @@ struct WidgetPrefs: Codable, Equatable {
     var points: Double = 9
     /// 開始時刻の見せ方。"auto" = おまかせ(ウィジェットごとの標準)、"off" = 出さない、"B" = 予定名の前に時刻、"C" = 時刻が上、"D" =「時」だけ
     var time: String = "D"
-    /// 時間割に出す時間帯。"auto" = 予定に合わせる。ほかは "7-22" のように書く
-    var hours: String = "auto"
-    /// 色や写真の背景のとき、時刻つきの予定に敷く半透明の板の濃さ(%)。0 = 敷かない
+    /// 色や写真の背景のとき、時刻つきの予定の文字の後ろに敷く色の濃さ(%)。0 = 敷かない。設定画面では、透明度(100 から引いた数)で出す
     var plate: Int = 80
-    /// 写真の上の文字の色。"white" か "black"
-    var photoInk: String = "white"
-    /// 写真を暗く(黒い文字のときは明るく)する強さ(%)
+    /// 写真を暗く(文字が暗い色のときは白っぽく)する強さ(%)
     var photoShade: Int = 40
-    /// 写真の上の文字の濃さ(%)。40〜100
+    /// 写真の上の文字の濃さ(%)。設定画面では、透明度(100 から引いた数)で出す
     var photoText: Int = 100
     /// 写真の切り抜き方。形の名前 → [左, 上, 幅, 高さ](写真の幅と高さを 1 とした割合)。無い形は、まんなかを切り抜く
     var photoCrops: [String: [Double]] = [:]
@@ -278,28 +261,57 @@ struct WidgetPrefs: Codable, Equatable {
     /// ウィジェットに出さないカレンダー(sameCalendars が false のとき)
     var hidden: [String] = []
     /// 月カレンダー: 表示する期間。"weeks" = 今週から 4 週間、"month" = 今月
-    var monthRange: String = "weeks"
+    var monthRange: String = "month"
     /// 月カレンダー: 文字の大きさのそろえ方。"week"・"month"・"fixed"・"day"
     var monthAlign: String = "week"
     /// 今日の時間割: 長い予定名を、余白がある間は折り返して全部出すか
-    var titleWrap: Bool = false
-    /// 週カレンダー: 表示する 7 日間。"today" = 今日から 7 日間、"week" = 今週
+    var titleWrap: Bool = true
+    /// 週カレンダー: いちばん左に出す日。"today" = 今日、"week" = 日曜日
     var weekRange: String = "today"
     /// 2 週間と今日: 下に出す日。0 = 今日 … 6 = 6 日後
     var ahead: Int = 0
-    /// 2 週間カレンダー: 並べ方。"list" = 3 日間を縦に並べる、"focus" = 今日を大きく
-    var twoWeekLayout: String = "list"
-    /// 2 週間カレンダー: 2 週間のカレンダーの位置。"top" か "bottom"
+    /// 2 週間と今日: 2 週間のカレンダーの位置。"top" か "bottom"
     var twoWeekPlace: String = "top"
 
     init() {}
 
+    /// 初めて使うときの設定
+    static func initial(_ kind: DuoWidgetKind) -> WidgetPrefs {
+        var prefs = WidgetPrefs()
+        switch kind {
+        case .todaySmall, .todayMonth:
+            // 1 件 1 行で幅に余裕があるので、「12:30」のように分まで出す
+            prefs.time = "B"
+        case .timetable, .weekCalendar, .monthXL, .twoWeeksTodayXL:
+            break
+        }
+        return prefs
+    }
+
+    /// 以前の版(写真を背景の色の 1 つとして持ち、写真の上の文字の色を別に持っていた)の項目
+    private enum OldKeys: String, CodingKey {
+        case photoInk
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let bg = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "標準"
-        background = (bg == WidgetPrefs.photo || WidgetPrefs.themes.contains(bg)) ? bg : "標準"
+        background = WidgetPrefs.themes.contains(bg) ? bg : "標準"
         let ink = (try? c.decodeIfPresent(String.self, forKey: .themeInk)) ?? "auto"
         themeInk = ["auto", "white", "black", "custom"].contains(ink) ? ink : "auto"
+        if bg == WidgetPrefs.photo {
+            // 以前の版で写真を選んでいたとき。写真の上の文字の色を引き継ぐ(白は「自動」と同じ)
+            usePhoto = true
+            let old = try? decoder.container(keyedBy: OldKeys.self)
+            let photoInk = (try? old?.decodeIfPresent(String.self, forKey: .photoInk)) ?? "white"
+            themeInk = photoInk == "black" ? "black" : "auto"
+        } else {
+            usePhoto = (try? c.decodeIfPresent(Bool.self, forKey: .usePhoto)) ?? false
+            if !c.contains(.usePhoto) && background == "標準" {
+                // 以前の版では、標準の背景のとき文字の色の設定は効かなかった。見え方が変わらないよう「自動」にする
+                themeInk = "auto"
+            }
+        }
         let inkHex = (try? c.decodeIfPresent(String.self, forKey: .themeInkHex)) ?? "#ffffff"
         themeInkHex = AppSettings.isHex(inkHex) ? inkHex : "#ffffff"
         darkBlack = (try? c.decodeIfPresent(Bool.self, forKey: .darkBlack)) ?? false
@@ -309,39 +321,87 @@ struct WidgetPrefs: Codable, Equatable {
         points = max(6, min(20, (pt * 2).rounded() / 2))
         let tm = (try? c.decodeIfPresent(String.self, forKey: .time)) ?? "D"
         time = WidgetPrefs.times.contains(tm) ? tm : "D"
-        let hr = (try? c.decodeIfPresent(String.self, forKey: .hours)) ?? "auto"
-        hours = WidgetPrefs.hourRanges.contains(hr) ? hr : "auto"
-        let pl = (try? c.decodeIfPresent(Int.self, forKey: .plate)) ?? 80
-        plate = WidgetPrefs.plates.contains(pl) ? pl : 80
-        photoInk = ((try? c.decodeIfPresent(String.self, forKey: .photoInk)) ?? "white") == "black" ? "black" : "white"
-        let shade = (try? c.decodeIfPresent(Int.self, forKey: .photoShade)) ?? 40
-        photoShade = max(0, min(80, shade))
-        let strength = (try? c.decodeIfPresent(Int.self, forKey: .photoText)) ?? 100
-        photoText = max(40, min(100, strength))
+        plate = WidgetPrefs.percent((try? c.decodeIfPresent(Int.self, forKey: .plate)) ?? 80)
+        photoShade = WidgetPrefs.percent((try? c.decodeIfPresent(Int.self, forKey: .photoShade)) ?? 40)
+        photoText = WidgetPrefs.percent((try? c.decodeIfPresent(Int.self, forKey: .photoText)) ?? 100)
         photoCrops = (try? c.decodeIfPresent([String: [Double]].self, forKey: .photoCrops)) ?? [:]
         sameCalendars = (try? c.decodeIfPresent(Bool.self, forKey: .sameCalendars)) ?? true
         hidden = (try? c.decodeIfPresent([String].self, forKey: .hidden)) ?? []
-        monthRange = ((try? c.decodeIfPresent(String.self, forKey: .monthRange)) ?? "weeks") == "month" ? "month" : "weeks"
+        monthRange = ((try? c.decodeIfPresent(String.self, forKey: .monthRange)) ?? "month") == "weeks" ? "weeks" : "month"
         let align = (try? c.decodeIfPresent(String.self, forKey: .monthAlign)) ?? "week"
         monthAlign = ["week", "month", "fixed", "day"].contains(align) ? align : "week"
-        titleWrap = (try? c.decodeIfPresent(Bool.self, forKey: .titleWrap)) ?? false
+        titleWrap = (try? c.decodeIfPresent(Bool.self, forKey: .titleWrap)) ?? true
         weekRange = ((try? c.decodeIfPresent(String.self, forKey: .weekRange)) ?? "today") == "week" ? "week" : "today"
         let ah = (try? c.decodeIfPresent(Int.self, forKey: .ahead)) ?? 0
         ahead = max(0, min(6, ah))
-        twoWeekLayout = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekLayout)) ?? "list") == "focus" ? "focus" : "list"
         twoWeekPlace = ((try? c.decodeIfPresent(String.self, forKey: .twoWeekPlace)) ?? "top") == "bottom" ? "bottom" : "top"
+    }
+
+    private static func percent(_ value: Int) -> Int {
+        max(0, min(100, value))
     }
 }
 
 extension WidgetPrefs {
-    /// 色の背景のときに使う文字の色("#rrggbb")。背景に合わせるときは nil
-    var themeInkColor: String? {
+    /// 設定で決めた文字の色("#rrggbb")。背景に合わせるときは nil
+    var inkColor: String? {
         switch themeInk {
         case "white": return "#ffffff"
         case "black": return "#1c1c1e"
         case "custom": return themeInkHex
         default: return nil
         }
+    }
+
+    /// 写真の上の文字の色。「自動」は白
+    var photoInkHex: String {
+        inkColor ?? "#ffffff"
+    }
+
+    /// 写真の上の文字が明るい色か。明るければ写真を暗く、暗ければ白っぽくする
+    var photoInkIsLight: Bool {
+        WidgetPrefs.isLight(photoInkHex)
+    }
+
+    static func isLight(_ hex: String) -> Bool {
+        let value = UInt64(hex.dropFirst(), radix: 16) ?? 0xffffff
+        let red = Double((value >> 16) & 0xff)
+        let green = Double((value >> 8) & 0xff)
+        let blue = Double(value & 0xff)
+        return 0.299 * red + 0.587 * green + 0.114 * blue > 140
+    }
+
+    /// そのウィジェットで使える形に直す(使えない「自動」は「標準」に、数字は使える範囲に)
+    func fitted(_ kind: DuoWidgetKind) -> WidgetPrefs {
+        var out = self
+        if out.size == WidgetPrefs.auto && !kind.uses(.autoSize) {
+            out.size = WidgetPrefs.standard
+        }
+        out.points = max(kind.minPoints, min(kind.maxPoints, out.points))
+        return out
+    }
+
+    /// このウィジェット(from)の設定を、別のウィジェット(to)の設定 old に写したもの。
+    /// 片方だけで使う項目と、写真の位置は写さない
+    func copied(onto old: WidgetPrefs, from: DuoWidgetKind, to: DuoWidgetKind) -> WidgetPrefs {
+        var out = old
+        out.background = background
+        out.usePhoto = usePhoto
+        out.themeInk = themeInk
+        out.themeInkHex = themeInkHex
+        out.darkBlack = darkBlack
+        out.size = size
+        out.points = points
+        out.plate = plate
+        out.photoShade = photoShade
+        out.photoText = photoText
+        out.photoCrops = [:]
+        out.sameCalendars = sameCalendars
+        out.hidden = hidden
+        if from.uses(.time) && to.uses(.time) {
+            out.time = time
+        }
+        return out.fitted(to)
     }
 }
 
@@ -389,12 +449,13 @@ struct AppSettings: Codable, Equatable {
     var lastCal: String = ""
     /// ウィジェットを押したときに開く表示(どのウィジェットにも効く)
     var widgetOpen: WidgetOpen = .match
-    /// ホーム画面のウィジェットの「一括設定」
-    var widgets: WidgetPrefs = WidgetPrefs()
-    /// ウィジェットごとの設定(ウィジェットの種類の名前 → 設定)
+    /// ホーム画面のウィジェットの設定(ウィジェットの種類の名前 → 設定)。まだ変えていない種類は入っていない
     var widgetEach: [String: WidgetPrefs] = [:]
-    /// 一括設定を使わず、ウィジェットごとの設定で出す種類
-    var widgetOwn: [String] = []
+
+    /// 以前の版の「一括設定」(widgets)と、一括設定を使わない種類(widgetOwn)
+    private enum OldKeys: String, CodingKey {
+        case widgets, widgetOwn
+    }
 
     init() {}
 
@@ -430,17 +491,45 @@ struct AppSettings: Codable, Equatable {
         colors = rawColors.filter { AppSettings.isHex($0.value) }
         lastCal = (try? c.decodeIfPresent(String.self, forKey: .lastCal)) ?? ""
         widgetOpen = (try? c.decodeIfPresent(WidgetOpen.self, forKey: .widgetOpen)) ?? .match
-        widgets = (try? c.decodeIfPresent(WidgetPrefs.self, forKey: .widgets)) ?? WidgetPrefs()
-        widgetEach = (try? c.decodeIfPresent([String: WidgetPrefs].self, forKey: .widgetEach)) ?? [:]
-        widgetOwn = (try? c.decodeIfPresent([String].self, forKey: .widgetOwn)) ?? []
+        let each = (try? c.decodeIfPresent([String: WidgetPrefs].self, forKey: .widgetEach)) ?? [:]
+        let old = try? decoder.container(keyedBy: OldKeys.self)
+        if let shared = try? old?.decodeIfPresent(WidgetPrefs.self, forKey: .widgets) {
+            // 以前の版の設定。一括設定を使っていた種類には、一括設定の内容を入れる
+            let own = (try? old?.decodeIfPresent([String].self, forKey: .widgetOwn)) ?? []
+            widgetEach = AppSettings.split(shared: shared, each: each, own: own)
+        } else {
+            widgetEach = each
+        }
     }
 
-    /// そのウィジェットに使う設定。ウィジェットごとの設定にしていればそれ、なければ一括設定
-    func widgetPrefs(for kind: DuoWidgetKind) -> WidgetPrefs {
-        if widgetOwn.contains(kind.rawValue), let own = widgetEach[kind.rawValue] {
-            return own
+    /// 以前の版の一括設定を、ウィジェットごとの設定に分ける
+    private static func split(shared: WidgetPrefs, each: [String: WidgetPrefs], own: [String]) -> [String: WidgetPrefs] {
+        var out: [String: WidgetPrefs] = [:]
+        for kind in DuoWidgetKind.allCases {
+            let key = kind.rawValue
+            if own.contains(key), var mine = each[key] {
+                // そのウィジェットの写真が無いときは、一括設定の写真を使っていた。切り抜き方も一括設定のものにする
+                if mine.usePhoto && !hasWidgetPhoto(kind) {
+                    mine.photoCrops = shared.photoCrops
+                }
+                out[key] = mine.fitted(kind)
+            } else {
+                out[key] = shared.fitted(kind)
+            }
         }
-        return widgets
+        return out
+    }
+
+    /// そのウィジェットのための写真が、共有の置き場所にあるか
+    private static func hasWidgetPhoto(_ kind: DuoWidgetKind) -> Bool {
+        guard let shape = kind.shapes.first,
+              let url = widgetPhotoURL(scope: kind.rawValue, shape: shape) else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// そのウィジェットに使う設定
+    func widgetPrefs(for kind: DuoWidgetKind) -> WidgetPrefs {
+        widgetEach[kind.rawValue] ?? WidgetPrefs.initial(kind)
     }
 
     static func size(_ v: Int, _ fallback: Int) -> Int {
@@ -493,11 +582,11 @@ struct AppSettings: Codable, Equatable {
             .appendingPathComponent("calendar-app-settings.json")
     }
 
-    /// 一括設定の写真を表す名前(ウィジェットごとの写真は、種類の名前を使う)
+    /// 以前の版の、一括設定の写真を表す名前(今は、写真もウィジェットごとに持つ)
     static let photoScopeAll = "all"
 
     /// ウィジェットの背景の写真(切り抜いたもの)の置き場所。
-    /// scope = "all"(一括設定)か、ウィジェットの種類の名前。shape = "small"・"wide"・"tall"
+    /// scope = ウィジェットの種類の名前(以前の版の一括設定の写真は "all")。shape = "small"・"wide"・"tall"
     static func widgetPhotoURL(scope: String, shape: String) -> URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
             .appendingPathComponent("widget-photo-" + scope + "-" + shape + ".jpg")

@@ -32,7 +32,7 @@ final class WeekCalendarBuilder {
         var plate: Int = 0
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
-        /// 写真の上の文字の濃さ(0.4〜1)
+        /// 写真の上の文字の濃さ(0〜1)
         var photoText: Double = 1
     }
 
@@ -200,10 +200,10 @@ final class WeekCalendarBuilder {
             return look
         }
         if options.background == WidgetPrefs.photo {
-            // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)
+            // 写真の上: 文字の色は、ライト・ダークで変えない
             let isWhite = options.photoWhite
-            let inkHex = isWhite ? "#ffffff" : "#1c1c1e"
-            let strength = max(0.4, min(1, options.photoText))
+            let inkHex = WK.THEME_INK ?? "#ffffff"
+            let strength = max(0, min(1, options.photoText))
             var look = Look(
                 ink: WColor(inkHex, alpha: strength),
                 // 今日はアプリと同じ青(白い文字のときは、暗い写真の上でも見える明るい青)
@@ -227,13 +227,16 @@ final class WeekCalendarBuilder {
             return look
         }
         var look = Look(
-            ink: WColor("#1c1c1e", "#ffffff"),
+            ink: WK.INK,
             // 今日の目印(アプリと同じ青)
             accent: WColor("#1f6fd6", "#4c8dff"),
             onAccent: WColor("#ffffff"),
             sunday: WColor("#d2333a", "#f0565b"),
             saturday: WColor("#2f5bd0", "#7191f0"),
-            soft: WColor("#6e6e73", "#98989d"))
+            soft: WK.THEME_INK == nil ? WColor("#6e6e73", "#98989d") : WK.SUB)
+        if let hex = WK.THEME_INK {
+            look.onInk = WColor(WK.brightness(hex) > 140 ? "#1c1c1e" : "#ffffff")
+        }
         look.ground = WColor("#ffffff", WK.DARK_BG_LARGE)
         look.line = WColor("#e3e3e8", "#48484a")
         return look
@@ -536,7 +539,7 @@ final class WeekCalendarBuilder {
         if isToday {
             color = look.onAccent
         } else if first {
-            color = look.styled ? (look.onInk ?? look.onAccent) : (look.ground ?? WColor("#ffffff", WK.DARK_BG_LARGE))
+            color = look.onInk ?? (look.styled ? look.onAccent : (look.ground ?? WColor("#ffffff", WK.DARK_BG_LARGE)))
         } else if wd == 0 || holiday {
             color = look.sunday
         } else if wd == 6 {

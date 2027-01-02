@@ -20,7 +20,7 @@ final class MonthXLBuilder {
         var background: String = "標準"
         /// 写真の背景のとき、文字を白にするか(false は黒)
         var photoWhite: Bool = true
-        /// 写真の上の文字の濃さ(0.4〜1)
+        /// 写真の上の文字の濃さ(0〜1)
         var photoText: Double = 1
     }
 
@@ -92,11 +92,11 @@ final class MonthXLBuilder {
             SUNDAY = UIColor(hex: env.dark ? theme.dark[4] : theme.light[4])
             SATURDAY = UIColor(hex: env.dark ? theme.dark[5] : theme.light[5])
         } else if options.background == WidgetPrefs.photo {
-            // 写真の上: 文字は白か黒のどちらか(ライト・ダークで変えない)
-            let inkHex = options.photoWhite ? "#ffffff" : "#1c1c1e"
+            // 写真の上: 文字の色は、ライト・ダークで変えない
+            let inkHex = WK.THEME_INK ?? "#ffffff"
             GROUND = WColor("#000000")
             GROUND_PAIR = []
-            let strength = max(0.4, min(1, options.photoText))
+            let strength = max(0, min(1, options.photoText))
             INK = WColor(inkHex, alpha: strength)
             TODAY_COLOR = UIColor(hex: inkHex)
             GRAY = WColor(inkHex, alpha: 0.8 * strength)
@@ -107,10 +107,10 @@ final class MonthXLBuilder {
         } else {
             GROUND = WColor("#ffffff", WK.DARK_BG_LARGE)
             GROUND_PAIR = []
-            INK = WColor("#1c1c1e", "#ffffff")
+            INK = WK.INK
             // 今日の目印(アプリと同じ青)
             TODAY_COLOR = UIColor(hex: "#1f6fd6")
-            GRAY = WColor("#6e6e73", "#98989d")
+            GRAY = WK.THEME_INK == nil ? WColor("#6e6e73", "#98989d") : WK.SUB
             usePhoto = false
             ON_TODAY = UIColor.white
             SUNDAY = UIColor(hex: env.dark ? "#ff7177" : "#d2333a")

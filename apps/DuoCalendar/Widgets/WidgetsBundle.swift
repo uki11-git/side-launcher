@@ -15,11 +15,8 @@ struct DuoWidgetView: View {
 
     var body: some View {
         let isDark: Bool = scheme == .dark
-        // このウィジェットの設定。ウィジェットごとの設定にしていればそれ、なければ一括設定
         let prefs: WidgetPrefs = entry.settings.widgetPrefs(for: kind)
-        let own: Bool = entry.settings.widgetOwn.contains(kind.rawValue)
-        let scope: String = own ? kind.rawValue : AppSettings.photoScopeAll
-        let root: WNode = DuoRender.root(entry: entry, kind: kind, prefs: prefs, photoScope: scope, dark: isDark, scale: Double(displayScale))
+        let root: WNode = DuoRender.root(entry: entry, kind: kind, prefs: prefs, photoScope: kind.rawValue, dark: isDark, scale: Double(displayScale))
         let colors: DuoFaceColors = DuoRender.colors(root, dark: isDark)
         ListWidgetView(root: root)
             .widgetURL(root.url)
@@ -61,7 +58,7 @@ struct TimetableWidget: Widget {
             DuoWidgetView(entry: entry, kind: .timetable)
         }
         .configurationDisplayName("今日の時間割")
-        .description("今日の予定を1件1行で並べます。色のカプセルの長さが、予定の長さです。長い予定名を折り返して全部出すことも、設定でできます。")
+        .description("今日の予定を1件1行で並べます。色のカプセルの長さが、予定の長さです。余白がある間は、長い予定名を折り返して全部出します。")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
@@ -85,7 +82,7 @@ struct MonthXLWidget: Widget {
             DuoWidgetView(entry: entry, kind: .monthXL)
         }
         .configurationDisplayName("月カレンダー")
-        .description("今週から4週間ぶんの予定を、まとめて出します。日付を押すと、その日を開きます。")
+        .description("今月の予定を、まとめて出します。設定で、今週から4週間にもできます。日付を押すと、その日を開きます。")
         .supportedFamilies(duoExtraLargeFamilies)
         .contentMarginsDisabled()
     }
@@ -98,18 +95,6 @@ struct TwoWeeksTodayXLWidget: Widget {
         }
         .configurationDisplayName("2週間と今日")
         .description("上に2週間のカレンダー、下に今日の時間割を出します。")
-        .supportedFamilies(duoExtraLargeFamilies)
-        .contentMarginsDisabled()
-    }
-}
-
-struct TwoWeeksXLWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DuoTwoWeeksXL", provider: DuoProvider(step: 1800)) { entry in
-            DuoWidgetView(entry: entry, kind: .twoWeeksXL)
-        }
-        .configurationDisplayName("2週間カレンダー")
-        .description("2週間のカレンダーと、今日・明日・あさっての予定のリストを出します。")
         .supportedFamilies(duoExtraLargeFamilies)
         .contentMarginsDisabled()
     }
@@ -138,7 +123,6 @@ struct LargeWidgetGroup: WidgetBundle {
     var body: some Widget {
         MonthXLWidget()
         TwoWeeksTodayXLWidget()
-        TwoWeeksXLWidget()
     }
 }
 
