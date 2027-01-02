@@ -119,7 +119,7 @@ final class LauncherStore: ObservableObject {
         didSet { refreshTheme() }
     }
 
-    /// 履歴の時刻を、コピーした日時(秒まで)で出すか
+    /// 履歴の時刻を、コピーした日時(月/日 時:分)で出すか
     @Published var showsCopyDate: Bool {
         didSet { Self.defaults.set(showsCopyDate, forKey: "showsCopyDate") }
     }
