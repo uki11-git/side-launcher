@@ -92,7 +92,7 @@ class HistoryViewController: UITableViewController
     private var swipeClosedDate = Date.distantPast
     /// この距離まで左へ引いて離すと、削除ボタンを押さなくても削除する。
     /// iOS 標準の「最後まで引くと実行」は行の幅に比例し、開いた横向きでは引く量が多すぎるので、幅に関係なく決める
-    private static let swipeDeleteDistance: CGFloat = 200
+    private static let swipeDeleteDistance: CGFloat = 130
     private var swipedItem: PasteboardItem?
     private var isPastSwipeDistance = false
     private let swipeFeedbackGenerator = UIImpactFeedbackGenerator(style: .medium)
