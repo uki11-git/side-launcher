@@ -232,6 +232,18 @@ class HistoryViewController: UITableViewController
         self.resignFirstResponder()
     }
     
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator)
+    {
+        super.viewWillTransition(to: size, with: coordinator)
+        
+        // 向きを変え終わって、余白の値が決まってから、上の面の位置を計算し直す
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self = self else { return }
+            self.layoutSize = .zero
+            self.view.setNeedsLayout()
+        }
+    }
+    
     override func viewDidLayoutSubviews()
     {
         super.viewDidLayoutSubviews()
@@ -494,7 +506,10 @@ private extension HistoryViewController
     
     func sourceApp(for item: PasteboardItem) -> String?
     {
-        return SourceAppStore.name(for: item.date).map { SourceAppName.display($0) }
+        // MyClip の中でコピーしたものは、ショートカットからは届かない。「MyClip」になるのは、コピーした直後に
+        // MyClip へ切り替えて、切り替えた先を取ってしまったときだけなので、間違った名前は出さない
+        guard let name = SourceAppStore.name(for: item.date), name != "MyClip", name != Bundle.main.bundleIdentifier else { return nil }
+        return SourceAppName.display(name)
     }
     
     func configure(_ cell: ClippingTableViewCell, item: PasteboardItem)
@@ -859,12 +874,16 @@ private extension HistoryViewController
     func layoutCurrentView()
     {
         let size = self.view.bounds.size
-        if size != self.layoutSize
+        let top = self.view.safeAreaInsets.top
+        // 向きを変えている途中は、前の向きの余白がまだ残っていることがある。一番大きい値を覚えたままにすると、
+        // 上の面が下がりすぎて、一番上の行が隠れてしまう。そこで、一覧が一番上にあるときは、いつも今の値に合わせ直す。
+        // 下へ動かしているときに小さくなるのは、見出しが縮んだだけなので、合わせない
+        let isAtTop = self.tableView.contentOffset.y <= 1 - self.tableView.adjustedContentInset.top
+        if size != self.layoutSize || isAtTop || top > self.expandedTop
         {
             self.layoutSize = size
-            self.expandedTop = 0
+            self.expandedTop = top
         }
-        self.expandedTop = max(self.expandedTop, self.view.safeAreaInsets.top)
         
         // 右上のボタンは、見出しが縮んでも動かないので、必ずその下に置く
         let container: UIView = self.navigationController?.parent?.view ?? self.tableView
