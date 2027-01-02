@@ -165,9 +165,6 @@ struct SaveClippingIntent: AppIntent
     
     func perform() async throws -> some IntentResult
     {
-        // 保存できたら、今のコピーは確かめ済みにする。アプリを開いたときに読み直して「○○からペースト」と出るのを防ぐ
-        let changeCount = await MainActor.run { UIPasteboard.general.changeCount }
-        
         // ショートカットがクリップボードを文字にできなかったとき、目に見えない代用の文字(U+FFFC など)だけが
         // 渡されることがある。そのまま保存すると中身のない行になるので、取り除いてから判断する。
         let invisible = CharacterSet(charactersIn: "\u{FFFC}\u{FFFD}\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}")
@@ -202,7 +199,8 @@ struct SaveClippingIntent: AppIntent
             }
         }
         
-        DatabaseManager.shared.markPasteboardAsChecked(changeCount: changeCount)
+        // 保存できた回数を数える。アプリを開いたときに読み直して「○○からペースト」と出るのを防ぐ
+        await MainActor.run { DatabaseManager.shared.didSaveFromShortcut() }
         
         return .result()
     }

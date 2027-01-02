@@ -62,6 +62,13 @@ enum MonitorLog
         self.add("\(self.text(Date())) に、起動後はじめて画面を開いた")
     }
     
+    /// 画面を開いたときに、コピーの中身を読み直したら呼ぶ(「○○からペースト」が出る場面)。理由を調べるための回数も残す
+    static func didReadPasteboard(changes: Int?, saves: Int)
+    {
+        let count = changes.map { "コピー\($0)回" } ?? "コピーの回数は不明"
+        self.add("\(self.text(Date())) に、開いたとき読み直した(\(count)、保存\(saves)回)")
+    }
+    
     static func willTerminate()
     {
         self.defaults.set(Date(), forKey: self.aliveKey)
