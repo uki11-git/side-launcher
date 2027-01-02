@@ -21,7 +21,9 @@ enum MonitorLog
         
         if let last = self.defaults.object(forKey: self.aliveKey) as? Date
         {
-            let bootDate = now.addingTimeInterval(-ProcessInfo.processInfo.systemUptime)
+            // systemUptime はスリープ中に止まるので、スリープ中も進む時計で起動時刻を求める
+            let uptime = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+            let bootDate = now.addingTimeInterval(-uptime)
             let reason: String
             if self.defaults.string(forKey: self.buildKey) != build { reason = "アプリの更新" }
             else if self.defaults.bool(forKey: self.terminatedKey) { reason = "終了の合図あり(強制終了など)" }
